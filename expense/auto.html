@@ -238,6 +238,8 @@
     <div class="row">
       <button class="btn primary" onclick="copyBudget()">소요예산 표 복사</button>
       <button class="btn" onclick="savePdf('expDocs', '소요예산_집행내역')">PDF로 저장</button>
+      <label class="f" style="flex:1 1 100%;margin:4px 0">예산과목 (관·항) — 사업마다 바꿔 주세요
+        <input id="khQuick" oninput="$('s_kwanhang').value=this.value; saveSettings(false)" placeholder="관)청년재단(1000) 항)청년정책허브(101)_ 청년정책공론장"></label>
       <span class="hint" id="copyHint">올린 영수증을 비목별로 묶어 소요예산 표를 만들어요. 같은 내역·같은 금액은 '× 2명'처럼 합쳐요. 복사해서 한글에 붙여 넣을 수 있어요.<br>세부내역 이름과 비고(*임원 실비처리 등)는 ① 탭의 영수증마다 고칠 수 있어요. 아래쪽은 집행지침 〈붙임〉의 업무추진비 집행내역 표준서식이에요.</span>
     </div>
   </div>
@@ -253,7 +255,7 @@
       <label class="f">이름<input id="s_name" value="박지윤" placeholder="홍길동"></label>
       <label class="f">직급<input id="s_rank" value="매니저" placeholder="매니저"></label>
       <label class="f">법인카드 끝 4자리 (영수증에서 못 읽을 때)<input id="s_card" value="7012" placeholder="7012"></label>
-      <label class="f wide">예산과목 (관·항)<input id="s_kwanhang" placeholder="관)청년재단(1000) 항)청년정책허브(101)_ 청년정책공론장"></label>
+      <label class="f wide">예산과목 (관·항)<input id="s_kwanhang" value="관)청년재단(1000) 항)청년정책허브(101)_ 청년정책공론장" placeholder="관)청년재단(1000) 항)청년정책허브(101)_ 청년정책공론장"></label>
       <label class="f">식비·다과 기본 비목
         <select id="s_foodDefault">
           <option value="203-01">업무추진비 > 사업추진비</option>
@@ -1124,6 +1126,7 @@ async function savePdf(containerId, name) {
 
 /* ================= ④ 업무추진비 집행내역 ================= */
 function renderExpList() {
+  if ($('khQuick') && document.activeElement !== $('khQuick')) $('khQuick').value = S.settings.s_kwanhang || '';
   const budgetPage = `<div class="page rp"><div id="budgetBlock">${budgetHtml()}</div></div>`;
   const rs = S.receipts.filter(r => !r.busy && r.cat && r.cat.startsWith('203')).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
   if (!rs.length) { $('expDocs').innerHTML = budgetPage; return; }

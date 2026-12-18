@@ -416,6 +416,7 @@ async function readReceipt(r) {
   } else { r.status = '글자인식 중… (처음엔 30초쯤 걸려요)'; renderReceipts(); }
   await readWithTesseract(r);
   r.status = '무료 글자인식으로 읽음 · 내용을 꼭 확인해 주세요' + (r.claudeErr ? ` (Claude 오류: ${r.claudeErr})` : '');
+  r.catBy = '';
 }
 
 let anthropicMod = null;
@@ -484,6 +485,29 @@ ${catList}
 }
 
 let tessWorker = null;
+function ocrImage(src) {
+  return new Promise(res => {
+    const img = new Image();
+    img.onload = () => {
+      const sc = Math.max(1, Math.min(3, 1800 / img.width));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
+      const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height);
+      const d = g.getImageData(0, 0, c.width, c.height), px = d.data;
+      // 흑백으로 바꾸고 어두운/밝은 끝 1%를 기준으로 대비를 늘려요
+      const hist = new Array(256).fill(0), gray = new Uint8ClampedArray(px.length / 4);
+      for (let i = 0; i < gray.length; i++) { const v = (px[i * 4] * 299 + px[i * 4 + 1] * 587 + px[i * 4 + 2] * 114) / 1000; gray[i] = v; hist[gray[i]]++; }
+      const cut = gray.length * 0.01; let lo = 0, hi = 255, acc = 0;
+      while (lo < 255 && (acc += hist[lo]) < cut) lo++;
+      acc = 0; while (hi > 0 && (acc += hist[hi]) < cut) hi--;
+      const span = Math.max(1, hi - lo);
+      for (let i = 0; i < gray.length; i++) { const v = (gray[i] - lo) * 255 / span; px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = v; px[i * 4 + 3] = 255; }
+      g.putImageData(d, 0, 0);
+      res(c.toDataURL('image/png'));
+    };
+    img.src = src;
+  });
+}
 async function readWithTesseract(r) {
   if (!window.Tesseract) await new Promise((res, rej) => {
     const s = document.createElement('script');
@@ -494,7 +518,8 @@ async function readWithTesseract(r) {
     document.head.appendChild(s);
   });
   if (!tessWorker) tessWorker = await Tesseract.createWorker('kor+eng');
-  const { data } = await tessWorker.recognize(r.img);
+  // 작은 사진은 키우고 흑백·대비를 높이면 훨씬 잘 읽혀요. 기울어진 전표는 rotateAuto로 바로잡아요.
+  const { data } = await tessWorker.recognize(await ocrImage(r.img), { rotateAuto: true });
   Object.assign(r, parseReceiptText(data.text));
 }
 
@@ -507,28 +532,49 @@ function parseReceiptText(text) {
 
   // 날짜: 승인일시/매출일 줄을 먼저 보고, 없으면 첫 번째 날짜
   const dateRe = /(20\d{2}|\d{2})\s*[.\-\/년]\s*(\d{1,2})\s*[.\-\/월]\s*(\d{1,2})/;
-  const dl = lines.find(l => /(승인|매출|거래|판매)\s*(일시|일자|일)/.test(l) && dateRe.test(l)) || lines.find(l => dateRe.test(l));
+  const dl = lines.find(l => /(승인|매출|거래|판매|결제|Payment\s*Date)\s*(일시|일자|일)?/i.test(l) && dateRe.test(l)) || lines.find(l => dateRe.test(l));
   if (dl) {
     const m = dl.match(dateRe); let y = +m[1]; if (y < 100) y += 2000;
     if (+m[2] >= 1 && +m[2] <= 12 && +m[3] >= 1 && +m[3] <= 31) out.date = `${y}-${pad(m[2])}-${pad(m[3])}`;
     const t = dl.match(/(\d{1,2}):(\d{2})/); if (t) out.time = `${pad(t[1])}:${t[2]}`;
   }
   // 금액: 승인/결제/합계 줄의 금액 중 가장 큰 값
-  const amtLines = lines.filter(l => /(승인\s*금액|결제\s*금액|받을\s*금액|받은\s*금액|합\s*계|총\s*액|판매\s*금액|청구\s*금액|신용\s*카드|카드\s*결제)/.test(l));
-  const amts = amtLines.flatMap(l => (l.match(/\d{1,3}(?:[,.]\d{3})+|\d{4,7}/g) || []).map(num)).filter(n => n >= 100 && n < 100000000);
+  const numRe = /\d{1,3}(?:[,.]\s?\d{3})+|\d{4,7}/g;
+  const amtLines = lines.filter(l => /(승\s*인\s*금\s*액|결\s*제\s*금\s*액|받을\s*금액|받은\s*금액|합\s*계|총\s*액|판매\s*금액|청구\s*금액|신용\s*카드|카드\s*결제|Payment\s*Amount|Total)/i.test(l));
+  const amts = amtLines.flatMap(l => (l.replace(/\d{2,4}-\d{2,4}-\d{4}/g, '').match(numRe) || []).map(num)).filter(n => n >= 100 && n < 100000000);
   if (amts.length) out.amount = Math.max(...amts);
-  else {
-    const all = lines.flatMap(l => (l.match(/\d{1,3}(?:,\d{3})+/g) || []).map(num));
+  // 부가세가 읽혔으면 합계와 맞는지 보고, 합계를 못 읽었으면 부가세 × 11로 추정해요
+  const vl = lines.find(l => /부\s*가\s*세/.test(l) && !/과세|물품|가액/.test(l));
+  const vat = vl ? Math.max(0, ...(vl.match(numRe) || []).map(num).filter(n => n >= 10)) : 0;
+  if (vat) {
+    const est = vat * 11;
+    if (!out.amount) { out.amount = est; out.amountNote = `합계를 못 읽어서 부가세(${won(vat)}원) × 11로 추정했어요.`; }
+    else if (Math.abs(out.amount - est) > 15) out.amountNote = `합계 ${won(out.amount)}원이 부가세(${won(vat)}원)로 계산한 금액(약 ${won(est)}원)과 달라요. 영수증을 확인해 주세요.`;
+  }
+  if (!out.amount) {
+    const all = lines.flatMap(l => (l.match(/\d{1,3}(?:,\s?\d{3})+/g) || []).map(num));
     if (all.length) out.amount = Math.max(...all);
   }
   // 상호
-  const ml = lines.find(l => /(상\s*호|가맹점\s*명|매장\s*명|가맹점)\s*[:：\]]?/.test(l));
-  if (ml) out.merchant = ml.replace(/.*?(상\s*호|가맹점\s*명|매장\s*명|가맹점)\s*[:：\]]?\s*/, '').replace(/\[.*?\]/g, '').trim();
+  const ml = lines.find(l => /(상\s*호|가맹점\s*명|매장\s*명)\s*[:：\]]?/.test(l));
+  if (ml) out.merchant = ml.replace(/.*?(상\s*호|가맹점\s*명|매장\s*명)\s*[:：\]]?\s*/, '').replace(/\[.*?\]/g, '')
+    .replace(/Merchant\s*Name|Name/gi, '').replace(/[\d()\[\]\s]+$/, '').trim();
+  // 자주 쓰는 항공사·교통 브랜드는 영문으로 읽혀도 한글 이름으로 바꿔요
+  const BRANDS = [[/[JQ]in\s*Air|진에어/i, '진에어'], [/Korean\s*Air|대한항공/i, '대한항공'], [/Asiana|아시아나/i, '아시아나항공'],
+    [/Jeju\s*Air|제주항공/i, '제주항공'], [/T.?way|티웨이/i, '티웨이항공'], [/Air\s*Busan|에어부산/i, '에어부산'], [/Air\s*Seoul|에어서울/i, '에어서울'],
+    [/Eastar|이스타/i, '이스타항공'], [/KORAIL|코레일/i, '코레일'], [/SRT|에스알/, 'SR(SRT)']];
+  const brand = BRANDS.find(([re]) => re.test(text));
+  if (brand && (!out.merchant || brand[0].test(out.merchant) || !/[가-힣]{2,}/.test(out.merchant))) out.merchant = brand[1];
+  // 라벨이 없거나 못 읽었으면 '○○호텔', '○○카페' 같은 상호 모양을 찾아요
+  if (!out.merchant || !/[가-힣]{2,}|[A-Za-z]{3,}/.test(out.merchant)) {
+    const biz = text.match(/[가-힣A-Za-z]{1,12}(호텔|모텔|리조트|펜션|게스트하우스|카페|커피|식당|마트|문구|에어|항공|코레일|약국|서점|베이커리|스토어)/);
+    if (biz) out.merchant = biz[0];
+  }
   // 한글·영문이 두 글자도 안 되면 잘못 읽은 것으로 보고 비워 둬요 (화면에서 직접 입력)
   if (out.merchant && !/[가-힣]{2,}|[A-Za-z]{3,}/.test(out.merchant)) out.merchant = '';
-  if (!out.merchant && !ml) out.merchant = (lines.find(l => !/(영수증|receipt|재발행|사업자|대표|전화|TEL|주소|\d{3}-\d{2}-\d{5})/i.test(l) && /[가-힣A-Za-z]{2,}/.test(l)) || '').slice(0, 30);
+  if (!out.merchant && !ml && !vl) out.merchant = (lines.find(l => !/(영수증|receipt|재발행|사업자|대표|전화|TEL|주소|\d{3}-\d{2}-\d{5})/i.test(l) && /[가-힣A-Za-z]{2,}/.test(l)) || '').slice(0, 30);
   // 카드번호 끝 4자리
-  const cl = lines.find(l => /드\s*번\s*호/.test(l));
+  const cl = lines.find(l => /드\s*번\s*호|Card\s*No/i.test(l));
   if (cl) { const m = cl.match(/(\d{4})(?!.*\d{4})/); if (m) out.cardLast4 = m[1]; }
   // 품목: '상품명' 머리줄과 '합계' 사이
   const hi = lines.findIndex(l => /(상\s*품\s*명|품\s*명|메\s*뉴)/.test(l));
@@ -562,6 +608,10 @@ function classify(r) {
     return S.settings.s_foodDefault || '203-01';
   }
   if (KW.supply.test(hay) || /인쇄|제작|구입|구매|현수막|수수료|사례/.test(p)) return '201-01';
+  // 상호를 못 읽었을 때는 영수증 전체 글자에서 교통·숙박 단서를 찾아요
+  const raw = r.raw || '';
+  if (KW.travel.test(raw) || /Flight|항공권|Passenger|승객|Front\s*Desk|Desk\d|객실|체크인|Check.?in/i.test(raw)) return '202-01';
+  if (/출장|항공|숙박|KTX|기차|교통/.test(p)) return '202-01';
   return '';
 }
 
@@ -578,6 +628,7 @@ function check(r) {
   if (!r.date) out.push(['warn', '사용일자를 읽지 못했어요. 직접 넣어 주세요.']);
   if (!r.merchant) out.push(['warn', '사용처를 읽지 못했어요. 직접 넣어 주세요.']);
   if (!amt) out.push(['warn', '금액을 읽지 못했어요. 직접 넣어 주세요.']);
+  else if (r.amountNote) out.push(['warn', r.amountNote]);
   if (!c) out.push(['warn', '비목을 고르지 못했어요. 직접 골라 주세요.']);
   if (!r.purpose) out.push(['warn', '지출목적을 적어 주세요.']);
 
@@ -626,7 +677,6 @@ function renderReceipts() {
   const list = $('rcList');
   const focused = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.k ? [document.activeElement.closest('.rc')?.dataset.id, document.activeElement.dataset.k] : null;
   list.innerHTML = S.receipts.map(r => {
-    const checks = r.busy ? [] : check(r);
     return `<div class="rc" data-id="${r.id}">
       <div class="thumb" style="background-image:url('${r.img}')" data-zoom="${r.id}"></div>
       <div>
@@ -647,7 +697,7 @@ function renderReceipts() {
           <label class="f">결제<select data-k="payType"><option ${r.payType === '카드' ? 'selected' : ''}>카드</option><option ${r.payType === '현금' ? 'selected' : ''}>현금</option></select></label>
           <label class="f wide">품목<input data-k="items" value="${esc(r.items)}"></label>
         </div>
-        <div class="checks">${checks.map(([t, m]) => `<div class="chk ${t}">${t === 'ok' ? '✔' : t === 'bad' ? '✖ 위반' : t === 'warn' ? '⚠ 확인' : 'ⓘ'} ${esc(m)}</div>`).join('')}</div>
+        <div class="checks">${r.busy ? '' : chkHtml(r)}</div>
         ${r.raw ? `<details class="raw"><summary>읽은 글자 보기</summary><pre>${esc(r.raw)}</pre></details>` : ''}
       </div>
     </div>`;
@@ -656,15 +706,25 @@ function renderReceipts() {
   renderSummary();
 }
 $('rcList').addEventListener('change', onField);
-$('rcList').addEventListener('input', e => { if (e.target.tagName === 'INPUT' && e.target.type !== 'date') onField(e, true); });
-function onField(e, soft) {
+$('rcList').addEventListener('input', e => { if (e.target.tagName === 'INPUT' && e.target.type !== 'date') onField(e); });
+function chkHtml(r) {
+  return check(r).map(([t, m]) => `<div class="chk ${t}">${t === 'ok' ? '✔' : t === 'bad' ? '✖ 위반' : t === 'warn' ? '⚠ 확인' : 'ⓘ'} ${esc(m)}</div>`).join('');
+}
+// 입력할 때마다 화면 전체를 다시 그리지 않고, 바뀐 영수증의 검토 결과만 고쳐요.
+// (전체를 다시 그리면 다른 칸으로 옮길 때 입력값이 사라지거나 펼친 목록이 닫혀요)
+function onField(e) {
   const el = e.target, k = el.dataset.k; if (!k) return;
-  const r = S.receipts.find(x => x.id == el.closest('.rc').dataset.id); if (!r) return;
+  const box = el.closest('.rc'), r = S.receipts.find(x => x.id == box.dataset.id); if (!r) return;
   r[k] = k === 'amount' ? (parseInt(el.value, 10) || 0) : el.value;
-  if (k === 'cat') r.catBy = '';
-  if (k === 'purpose' && !r.catBy && !soft) { const c = classify(r); if (c) r.cat = c; }
-  if (soft) { const box = el.closest('.rc').querySelector('.checks'); box.innerHTML = check(r).map(([t, m]) => `<div class="chk ${t}">${t === 'ok' ? '✔' : t === 'bad' ? '✖ 위반' : t === 'warn' ? '⚠ 확인' : 'ⓘ'} ${esc(m)}</div>`).join(''); renderSummary(); }
-  else renderReceipts();
+  if (k === 'cat') { r.catBy = ''; r.catManual = true; }
+  if (k === 'amount') delete r.amountNote;
+  if ((k === 'purpose' || k === 'merchant' || k === 'items') && e.type === 'change' && !r.catManual) {
+    const c = classify(r);
+    if (c && c !== r.cat) { r.cat = c; r.catBy = ''; box.querySelector('[data-k="cat"]').value = c; }
+  }
+  if (k === 'merchant') box.querySelector('.title').textContent = `#${r.id} ${r.merchant || r.fileName}`;
+  box.querySelector('.checks').innerHTML = chkHtml(r);
+  renderSummary();
 }
 $('rcList').addEventListener('click', async e => {
   const z = e.target.dataset.zoom;
@@ -673,7 +733,7 @@ $('rcList').addEventListener('click', async e => {
   const id = b.closest('.rc').dataset.id, r = S.receipts.find(x => x.id == id);
   if (b.dataset.act === 'del') { if (confirm('이 영수증을 지울까요?')) { S.receipts = S.receipts.filter(x => x !== r); renderReceipts(); } }
   if (b.dataset.act === 'reread') {
-    r.busy = true; r.err = false; r.catBy = ''; renderReceipts();
+    r.busy = true; r.err = false; r.catBy = ''; r.catManual = false; r.cat = ''; renderReceipts();
     try { await readReceipt(r); } catch (err) { r.status = '읽기 실패: ' + err.message; r.err = true; }
     r.busy = false; if (!r.cat) r.cat = classify(r); renderReceipts();
   }

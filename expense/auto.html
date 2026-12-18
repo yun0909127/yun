@@ -298,7 +298,7 @@ const KW = {
   rent: /(대관|대여|렌탈|렌터카|렌트|스터디룸|회의실|스페이스|공유오피스)/i,
   flower: /(꽃|플라워|화환|조화|화원)/i,
   asset: /(노트북|모니터|프린터|복합기|의자|책상|캐비넷|하이마트|전자랜드|애플스토어|삼성전자|LG전자)/i,
-  food: /(카페|커피|스타벅스|이디야|투썸|빽다방|메가|컴포즈|할리스|폴바셋|파리바게|뚜레쥬르|베이커리|제과|빵|떡|다과|쿠키|케이크|식당|음식|김밥|국밥|한식|중식|일식|양식|분식|치킨|피자|버거|고기|갈비|삼겹|횟집|회센터|초밥|돈까스|냉면|칼국수|도시락|편의점|GS25|CU|세븐일레븐|이마트24|마트|이마트|롯데마트|홈플러스|코스트코|정육|반찬|밥|키친|다이닝|레스토랑|비스트로|브런치|쌀국수|윈윈)/i,
+  food: /(카페|커피|스타벅스|이디야|투썸|빽다방|메가|컴포즈|할리스|폴바셋|파리바게|뚜레쥬르|베이커리|제과|빵|떡|다과|쿠키|케이크|식당|음식|김밥|국밥|한식|중식|일식|양식|분식|치킨|피자|버거|고기|갈비|삼겹|횟집|회센터|초밥|돈까스|냉면|칼국수|도시락|편의점|GS25|CU|세븐일레븐|이마트24|마트|이마트|롯데마트|홈플러스|코스트코|정육|반찬|밥|키친|다이닝|레스토랑|비스트로|브런치|쌀국수|아메리카노|라떼|음료|생수|과자)/i,
   snack: /(카페|커피|스타벅스|이디야|투썸|빽다방|메가|컴포즈|할리스|폴바셋|파리바게|뚜레쥬르|베이커리|제과|빵|떡|다과|쿠키|케이크|음료|생수|과자|아메리카노|라떼)/i,
   meeting: /(회의|협의|간담|워크숍|교육|세미나|심사|자문회의|운영위)/,
   overtime: /(야근|특근|초과근무|휴일근무|야간근무)/,
@@ -524,14 +524,24 @@ function parseReceiptText(text) {
   // 상호
   const ml = lines.find(l => /(상\s*호|가맹점\s*명|매장\s*명|가맹점)\s*[:：\]]?/.test(l));
   if (ml) out.merchant = ml.replace(/.*?(상\s*호|가맹점\s*명|매장\s*명|가맹점)\s*[:：\]]?\s*/, '').replace(/\[.*?\]/g, '').trim();
-  if (!out.merchant) out.merchant = (lines.find(l => !/(영수증|receipt|재발행|사업자|대표|전화|TEL|주소|\d{3}-\d{2}-\d{5})/i.test(l) && /[가-힣A-Za-z]{2,}/.test(l)) || '').slice(0, 30);
+  // 한글·영문이 두 글자도 안 되면 잘못 읽은 것으로 보고 비워 둬요 (화면에서 직접 입력)
+  if (out.merchant && !/[가-힣]{2,}|[A-Za-z]{3,}/.test(out.merchant)) out.merchant = '';
+  if (!out.merchant && !ml) out.merchant = (lines.find(l => !/(영수증|receipt|재발행|사업자|대표|전화|TEL|주소|\d{3}-\d{2}-\d{5})/i.test(l) && /[가-힣A-Za-z]{2,}/.test(l)) || '').slice(0, 30);
   // 카드번호 끝 4자리
-  const cl = lines.find(l => /카드\s*번호/.test(l));
-  if (cl) { const m = cl.match(/(\d{4})\s*$/); if (m) out.cardLast4 = m[1]; }
+  const cl = lines.find(l => /드\s*번\s*호/.test(l));
+  if (cl) { const m = cl.match(/(\d{4})(?!.*\d{4})/); if (m) out.cardLast4 = m[1]; }
   // 품목: '상품명' 머리줄과 '합계' 사이
   const hi = lines.findIndex(l => /(상\s*품\s*명|품\s*명|메\s*뉴)/.test(l));
-  const ti = lines.findIndex((l, i) => i > hi && /(합\s*계|소\s*계|과세|부가세)/.test(l));
-  if (hi >= 0 && ti > hi) out.items = lines.slice(hi + 1, ti).filter(l => !/^[-=*]+$/.test(l)).slice(0, 8).join(', ');
+  const ti = lines.findIndex((l, i) => i > hi && /(합\s*계|소\s*계|과세|부가세|금\s*액)/.test(l));
+  if (hi >= 0 && ti > hi) {
+    // 상품코드·단가만 있는 줄은 앞 상품명 줄에 붙여요
+    const it = [];
+    lines.slice(hi + 1, ti).map(l => l.replace(/^[^\p{L}\d(]+/u, '').trim()).filter(l => l && !/^[-=*_.]+$/.test(l)).forEach(l => {
+      if (/^\d{3,}\s/.test(l) && it.length) it[it.length - 1] += ' ' + l.replace(/^\d+\s+/, '');
+      else it.push(l);
+    });
+    out.items = it.slice(0, 8).join(', ');
+  }
   return out;
 }
 
@@ -566,6 +576,7 @@ function check(r) {
   const per = n ? Math.round(amt / n) : 0;
 
   if (!r.date) out.push(['warn', '사용일자를 읽지 못했어요. 직접 넣어 주세요.']);
+  if (!r.merchant) out.push(['warn', '사용처를 읽지 못했어요. 직접 넣어 주세요.']);
   if (!amt) out.push(['warn', '금액을 읽지 못했어요. 직접 넣어 주세요.']);
   if (!c) out.push(['warn', '비목을 고르지 못했어요. 직접 골라 주세요.']);
   if (!r.purpose) out.push(['warn', '지출목적을 적어 주세요.']);

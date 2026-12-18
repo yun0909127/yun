@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>영수증 → 증빙자료·결과보고 자동 작성</title>
+<style>
+  :root {
+    --bg:#f4f5f7; --panel:#fff; --line:#dfe1e6; --text:#1f2328; --muted:#6b7280;
+    --accent:#2457c5; --accent-soft:#e8eefb;
+    --ok:#1a7f4b; --ok-bg:#e6f4ec; --warn:#9a5b00; --warn-bg:#fff4e0; --bad:#b42318; --bad-bg:#fde8e7;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Pretendard","Malgun Gothic","맑은 고딕","Apple SD Gothic Neo",sans-serif; background:var(--bg); color:var(--text); font-size:14px; }
+  header { background:var(--panel); border-bottom:1px solid var(--line); padding:12px 24px; display:flex; align-items:center; gap:20px; position:sticky; top:0; z-index:10; flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0; }
+  nav { display:flex; gap:4px; flex-wrap:wrap; }
+  nav button { border:0; background:none; padding:8px 12px; border-radius:6px; font:inherit; cursor:pointer; color:var(--muted); }
+  nav button.active { background:var(--accent-soft); color:var(--accent); font-weight:600; }
+  nav .count { display:inline-block; min-width:18px; padding:0 5px; margin-left:4px; border-radius:9px; background:#e5e7eb; color:#374151; font-size:11px; }
+  main { max-width:1280px; margin:0 auto; padding:20px 24px 60px; }
+  section.tab { display:none; }
+  section.tab.active { display:block; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin-bottom:16px; }
+  .card h2 { font-size:15px; margin:0 0 12px; }
+  .card h2 small { font-weight:400; color:var(--muted); margin-left:6px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:10px 14px; }
+  label.f { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted); }
+  label.f.wide { grid-column:1/-1; }
+  input, select, textarea { font:inherit; color:inherit; border:1px solid var(--line); border-radius:6px; padding:7px 9px; background:#fff; }
+  input:focus, select:focus, textarea:focus { outline:2px solid var(--accent-soft); border-color:var(--accent); }
+  textarea { width:100%; resize:vertical; line-height:1.6; }
+  .btn { border:1px solid var(--line); background:#fff; padding:8px 14px; border-radius:6px; font:inherit; cursor:pointer; }
+  .btn:hover { background:#f7f8fa; }
+  .btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  .btn.primary:hover { filter:brightness(1.08); }
+  .btn.danger { color:var(--bad); }
+  .btn.sm { padding:4px 9px; font-size:12px; }
+  .btn:disabled { opacity:.5; cursor:default; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .hint { color:var(--muted); font-size:12px; line-height:1.6; }
+  .banner { padding:10px 14px; border-radius:8px; margin-bottom:14px; font-size:13px; line-height:1.6; }
+  .banner.info { background:var(--accent-soft); color:#1e3a8a; }
+  .banner.warn { background:var(--warn-bg); color:var(--warn); }
+
+  #drop { border:2px dashed #b8c2d6; border-radius:12px; padding:34px 20px; text-align:center; background:#fafbfd; cursor:pointer; transition:.15s; }
+  #drop.over { border-color:var(--accent); background:var(--accent-soft); }
+  #drop strong { font-size:16px; display:block; margin-bottom:6px; }
+
+  .rc { display:grid; grid-template-columns:170px 1fr; gap:16px; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px; margin-bottom:12px; }
+  .rc .thumb { width:170px; height:220px; border:1px solid var(--line); border-radius:6px; background:#f3f4f6 center/contain no-repeat; cursor:zoom-in; }
+  .rc .head { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px; flex-wrap:wrap; }
+  .rc .head .title { font-weight:600; }
+  .status { font-size:12px; padding:2px 8px; border-radius:10px; background:#eef0f3; color:var(--muted); }
+  .status.busy { background:var(--accent-soft); color:var(--accent); }
+  .status.err { background:var(--bad-bg); color:var(--bad); }
+  .checks { margin-top:10px; display:flex; flex-direction:column; gap:4px; }
+  .chk { font-size:12px; padding:5px 9px; border-radius:6px; line-height:1.5; }
+  .chk.ok { background:var(--ok-bg); color:var(--ok); }
+  .chk.warn { background:var(--warn-bg); color:var(--warn); }
+  .chk.bad { background:var(--bad-bg); color:var(--bad); }
+  .chk.info { background:#f0f1f4; color:#374151; }
+  details.raw summary { cursor:pointer; font-size:12px; color:var(--muted); margin-top:8px; }
+  details.raw pre { white-space:pre-wrap; font-size:11px; background:#f7f8fa; padding:8px; border-radius:6px; max-height:200px; overflow:auto; }
+
+  table.list { width:100%; border-collapse:collapse; font-size:13px; }
+  table.list th, table.list td { border-bottom:1px solid var(--line); padding:6px 8px; text-align:left; }
+  table.list th { color:var(--muted); font-weight:500; font-size:12px; }
+  table.list td.num { text-align:right; font-variant-numeric:tabular-nums; }
+
+  /* ===== 출력용 A4 문서 ===== */
+  .docs { display:flex; flex-direction:column; align-items:center; gap:24px; }
+  .page { width:210mm; min-height:297mm; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.15); padding:18mm 17mm 16mm; color:#000; position:relative; }
+  .page [contenteditable]:hover { outline:1px dashed #9db2e3; }
+  .page [contenteditable]:focus { outline:1px solid var(--accent); background:#f8faff; }
+
+  /* 양식2 */
+  .f2-cap { font-size:11pt; margin:6mm 0 9mm; }
+  .f2 { width:100%; border-collapse:collapse; font-size:12.5pt; table-layout:fixed; }
+  .f2 td { border:1px solid #000; padding:2.6mm 3mm; text-align:center; vertical-align:middle; }
+  .f2 .ttl { background:#f2f2f2; font-size:17pt; font-weight:700; letter-spacing:2px; padding:3.5mm; }
+  .f2 .lb { background:#f2f2f2; font-weight:700; letter-spacing:4px; width:21%; }
+  .f2 .sub { font-size:10pt; display:block; margin-top:1mm; }
+  .f2 .rh { background:#f2f2f2; font-weight:700; font-size:12pt; padding:2mm; }
+  .f2 .img { height:128mm; padding:4mm; }
+  .f2 .img img { max-width:100%; max-height:120mm; object-fit:contain; }
+  .f2-foot { text-align:center; font-size:15pt; letter-spacing:2px; margin-top:6mm; }
+
+  /* 결과보고 */
+  .rp { font-family:"HY견명조","Batang","바탕","Noto Serif KR",serif; font-size:13pt; line-height:1.75; }
+  .rp .logo { position:absolute; top:12mm; right:17mm; font-family:"Malgun Gothic",sans-serif; font-size:10pt; color:#444; }
+  .rp .titlebox { border-top:2px solid #1f3b8f; border-bottom:2px solid #1f3b8f; background:linear-gradient(#f3f6fd,#e6ecfa); text-align:center; padding:2mm 0; margin-top:6mm; font-family:"HY헤드라인M","Malgun Gothic",sans-serif; font-weight:800; font-size:18pt; line-height:1.4; }
+  .rp .dateline { text-align:right; font-size:10.5pt; margin:2mm 0 4mm; font-family:"Malgun Gothic",sans-serif; }
+  .rp h3 { font-family:"HY헤드라인M","Malgun Gothic",sans-serif; font-size:14.5pt; margin:5mm 0 1.5mm; font-weight:700; }
+  .rp .o { padding-left:7mm; text-indent:-5mm; margin:1mm 0; }
+  .rp .d { padding-left:11mm; text-indent:-3.5mm; margin:.5mm 0; font-size:12.5pt; }
+  .rp .k { padding-left:12mm; text-indent:-4mm; font-size:11.5pt; margin:.5mm 0; }
+  .rp table { width:100%; border-collapse:collapse; font-family:"Malgun Gothic",sans-serif; font-size:10pt; margin:2mm 0; }
+  .rp th, .rp td { border:1px solid #000; padding:1.2mm 2mm; text-align:center; vertical-align:middle; line-height:1.45; }
+  .rp th { background:#e9e9e9; }
+  .rp td.l { text-align:left; }
+  .rp td.r { text-align:right; }
+  .rp .codes { font-family:"Malgun Gothic",sans-serif; font-size:10pt; margin-top:2mm; }
+  .rp .ed { white-space:pre-wrap; }
+
+  /* 업무추진비 집행내역 */
+  .ex h2 { text-align:center; font-size:17pt; margin:4mm 0 6mm; letter-spacing:2px; }
+  .ex table { width:100%; border-collapse:collapse; font-size:10pt; }
+  .ex th, .ex td { border:1px solid #000; padding:2mm 1.5mm; text-align:center; }
+  .ex th { background:#eee; }
+  .ex td.r { text-align:right; }
+
+  .modal { position:fixed; inset:0; background:rgba(0,0,0,.6); display:none; align-items:center; justify-content:center; z-index:50; }
+  .modal.on { display:flex; }
+  .modal img { max-width:92vw; max-height:92vh; background:#fff; }
+
+  @media print {
+    @page { size:A4; margin:0; }
+    body { background:#fff; }
+    header, .noprint, section.tab:not(.active) { display:none !important; }
+    main { padding:0; max-width:none; }
+    .docs { gap:0; display:block; }
+    .page { box-shadow:none; margin:0; page-break-after:always; break-after:page; }
+    .page:last-child { page-break-after:auto; break-after:auto; }
+    .page [contenteditable] { outline:none !important; background:none !important; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>영수증 → 증빙자료·결과보고 자동 작성</h1>
+  <nav id="nav">
+    <button data-tab="receipts" class="active">① 영수증 올리기 <span class="count" id="cntR">0</span></button>
+    <button data-tab="form2">② 영수증 증빙자료</button>
+    <button data-tab="report">③ 결과보고</button>
+    <button data-tab="expList">④ 업무추진비 집행내역</button>
+    <button data-tab="settings">⚙ 설정</button>
+  </nav>
+</header>
+
+<main>
+<!-- ================= ① 영수증 ================= -->
+<section class="tab active" id="tab-receipts">
+  <div id="keyBanner" class="banner warn noprint"></div>
+  <div class="card">
+    <h2>영수증 사진 올리기 <small>여러 장을 한 번에 올려도 돼요 · JPG/PNG/WEBP</small></h2>
+    <div id="drop">
+      <strong>영수증 사진을 여기에 끌어다 놓거나 클릭해서 고르세요</strong>
+      <span class="hint">사용일자 · 사용처 · 금액 · 품목을 읽고, 비목을 분류한 뒤 예산 지침에 맞는지 검토해요.</span>
+      <input type="file" id="file" accept="image/*" multiple hidden>
+    </div>
+  </div>
+  <div id="rcList"></div>
+  <div class="card" id="summaryCard" style="display:none">
+    <h2>비목별 합계</h2>
+    <table class="list" id="sumTable"></table>
+    <div class="row" style="margin-top:12px">
+      <button class="btn primary" onclick="go('form2')">증빙자료 보기 →</button>
+      <button class="btn" onclick="go('report')">결과보고 보기 →</button>
+      <span style="flex:1"></span>
+      <button class="btn danger sm" onclick="clearAll()">영수증 모두 지우기</button>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ② 양식2 ================= -->
+<section class="tab" id="tab-form2">
+  <div class="card noprint">
+    <div class="row">
+      <button class="btn primary" onclick="window.print()">인쇄 / PDF로 저장</button>
+      <span class="hint">영수증 한 장마다 [양식2] 한 쪽씩 만들어져요. 인쇄 창에서 'PDF로 저장'을 고르면 파일로 저장돼요. 문서 안 글자는 클릭해서 바로 고칠 수 있어요.</span>
+    </div>
+  </div>
+  <div class="docs" id="form2Docs"></div>
+</section>
+
+<!-- ================= ③ 결과보고 ================= -->
+<section class="tab" id="tab-report">
+  <div class="card noprint">
+    <h2>결과보고 내용 <small>빈칸만 채우면 아래 문서에 바로 반영돼요. 소요예산은 영수증에서 자동으로 계산돼요.</small></h2>
+    <div class="grid">
+      <label class="f wide">사업명 (제목)<input id="r_title" placeholder="예) 2026 청년 지역성장 정책 워크숍 「토크케이션 제주」"></label>
+      <label class="f">제목 뒤 문구<input id="r_suffix" value="결과보고"></label>
+      <label class="f">보고일<input id="r_date" type="date"></label>
+      <label class="f">행사명<input id="r_event" placeholder="예) TALKATION(Talk + Vacation) JEJU"></label>
+      <label class="f">주제<input id="r_theme"></label>
+      <label class="f">일시<input id="r_when" placeholder="예) ’26. 12.6(일) ~ 12.7(월) 1박2일"></label>
+      <label class="f">장소<input id="r_where"></label>
+      <label class="f wide">참석대상<input id="r_who" placeholder="예) 제주지역 재직·창업청년, 지역 청년지원기관 관계자 등 총 16명"></label>
+      <label class="f wide">추진목적 (한 줄에 하나씩)<textarea id="r_purpose" rows="3"></textarea></label>
+      <label class="f wide">참석자 명단 (선택 · 한 줄에 "구분, 역할, 성함, 소속")<textarea id="r_people" rows="3" placeholder="청년재단, 정책과제 도출, 홍길동, 정책기획팀 팀장"></textarea></label>
+      <label class="f wide">주요내용 (한 줄에 하나씩)<textarea id="r_content" rows="3"></textarea></label>
+      <label class="f wide">세부일정 (선택 · 한 줄에 "시간, 장소, 내용, 비고" / 날짜 구분은 "# 1일차(12.6.일) : 제목")<textarea id="r_sched" rows="4"></textarea></label>
+      <label class="f wide">주요 결과 (소제목은 "# 제목", 내용은 한 줄씩, 참고는 "※ 내용")<textarea id="r_result" rows="5"></textarea></label>
+      <label class="f wide">향후 추진방향 (한 줄에 하나씩)<textarea id="r_next" rows="3"></textarea></label>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn" id="draftBtn" onclick="draftReport()">✨ 메모로 초안 쓰기 (Claude)</button>
+      <button class="btn primary" onclick="window.print()">인쇄 / PDF로 저장</button>
+      <button class="btn" onclick="downloadDoc()">한글·워드용 파일(.doc) 받기</button>
+      <span class="hint" id="draftHint"></span>
+    </div>
+  </div>
+  <div class="docs" id="reportDocs"></div>
+</section>
+
+<!-- ================= ④ 업무추진비 집행내역 ================= -->
+<section class="tab" id="tab-expList">
+  <div class="card noprint">
+    <div class="row">
+      <button class="btn primary" onclick="window.print()">인쇄 / PDF로 저장</button>
+      <span class="hint">예산편성 및 집행지침 〈붙임〉 표준서식이에요. 업무추진비(사업추진비·관서업무비·회의비)로 분류된 영수증만 들어가요.</span>
+    </div>
+  </div>
+  <div class="docs" id="expDocs"></div>
+</section>
+
+<!-- ================= 설정 ================= -->
+<section class="tab" id="tab-settings">
+  <div class="card">
+    <h2>작성자 정보 <small>이 컴퓨터의 브라우저에만 저장돼요</small></h2>
+    <div class="grid">
+      <label class="f">팀<input id="s_team" placeholder="정책기획팀"></label>
+      <label class="f">이름<input id="s_name" placeholder="홍길동"></label>
+      <label class="f">직급<input id="s_rank" placeholder="매니저"></label>
+      <label class="f">법인카드 구분<input id="s_card" placeholder="정책기획팀 법인카드(7012)"></label>
+      <label class="f wide">예산과목 (관·항)<input id="s_kwanhang" placeholder="관)청년재단(1000) 항)청년정책허브(101)_ 청년정책공론장"></label>
+      <label class="f">식비·다과 기본 비목
+        <select id="s_foodDefault">
+          <option value="203-01">업무추진비 > 사업추진비</option>
+          <option value="203-03">업무추진비 > 회의비</option>
+        </select>
+      </label>
+    </div>
+  </div>
+  <div class="card">
+    <h2>영수증 읽기 방식</h2>
+    <div class="grid">
+      <label class="f wide">Claude API 키 (선택)<input id="s_key" type="password" placeholder="sk-ant-..." autocomplete="off"></label>
+    </div>
+    <p class="hint">
+      · <b>API 키가 있으면</b> Claude가 영수증 사진을 직접 읽어서 정확도가 높아요. 결과보고 초안 쓰기도 쓸 수 있어요. 키는 console.anthropic.com에서 만들 수 있고, 사용량만큼 요금이 나가요.<br>
+      · <b>키가 없으면</b> 무료 글자인식(Tesseract)으로 읽어요. 감열지 영수증은 틀리는 경우가 많으니 꼭 확인해 주세요.<br>
+      · 두 방식 모두 인터넷 연결이 필요해요. 키는 이 브라우저에만 저장되고, 다른 곳으로는 Anthropic API에만 전송돼요.
+    </p>
+    <div class="row"><button class="btn primary" onclick="saveSettings(true)">저장</button><span class="hint" id="savedHint"></span></div>
+  </div>
+  <div class="card">
+    <h2>적용 중인 집행기준 <small>청년재단 예산편성 및 집행지침 (2021.07.23. 개정)</small></h2>
+    <table class="list" id="ruleTable"></table>
+  </div>
+</section>
+</main>
+
+<div class="modal" id="modal" onclick="this.classList.remove('on')"><img id="modalImg" alt=""></div>
+
+<script>
+/* ================= 예산 지침 ================= */
+const CATS = {
+  '201-01': { mok:'일반운영비', semok:'일반수용비', mokCode:'201', semokCode:'01' },
+  '201-02': { mok:'일반운영비', semok:'공공요금및제세', mokCode:'201', semokCode:'02' },
+  '201-05': { mok:'일반운영비', semok:'특근매식비', mokCode:'201', semokCode:'05' },
+  '201-06': { mok:'일반운영비', semok:'교육비', mokCode:'201', semokCode:'06' },
+  '201-07': { mok:'일반운영비', semok:'임차료', mokCode:'201', semokCode:'07' },
+  '201-08': { mok:'일반운영비', semok:'복리후생비', mokCode:'201', semokCode:'08' },
+  '201-10': { mok:'일반운영비', semok:'차량비', mokCode:'201', semokCode:'10' },
+  '201-15': { mok:'일반운영비', semok:'위탁사업비', mokCode:'201', semokCode:'15' },
+  '201-16': { mok:'일반운영비', semok:'기타운영비', mokCode:'201', semokCode:'16' },
+  '202-01': { mok:'여비', semok:'국내여비', mokCode:'202', semokCode:'01' },
+  '202-02': { mok:'여비', semok:'국외여비', mokCode:'202', semokCode:'02' },
+  '203-01': { mok:'업무추진비', semok:'사업추진비', mokCode:'203', semokCode:'01' },
+  '203-02': { mok:'업무추진비', semok:'관서업무비', mokCode:'203', semokCode:'02' },
+  '203-03': { mok:'업무추진비', semok:'회의비', mokCode:'203', semokCode:'03' },
+  '207-01': { mok:'용역개발비', semok:'용역개발비', mokCode:'207', semokCode:'01' },
+  '208-01': { mok:'포상금', semok:'포상금', mokCode:'208', semokCode:'01' },
+  '301-01': { mok:'지원금', semok:'지원금', mokCode:'301', semokCode:'01' },
+  '403-01': { mok:'자산취득비', semok:'자산취득비', mokCode:'403', semokCode:'01' },
+};
+const RULE_ROWS = [
+  ['회의비 (203-03)', '1인당 1식 15,000원 한도, 다과비는 그 안에서 1인 5,000원까지'],
+  ['사업추진비 (203-01)', '1인당 30,000원 한도 · 이사장·사무총장 협의 또는 사무총장 승인 시 사용'],
+  ['관서업무비 (203-02)', '월 1인당 25,000원'],
+  ['특근매식비 (201-05)', '1식 10,000원 한도'],
+  ['업무추진비 공통', '집행목적·일시·장소·대상을 증빙에 기재 · 건당 50만원 이상은 상대방 소속·성명 필수 · 클린카드 사용'],
+  ['클린카드 제한업종', '유흥주점(룸싸롱·단란주점·가라오케·비어홀·클럽 등), 위생업종(미용실·사우나·마사지·네일 등), 레저(골프·노래방·당구장·PC방·헬스·스키장), 사행(카지노·복권·오락실), 성인용품·총포'],
+  ['대외 화환·조화 (201-16)', '1회 10만원 이하'],
+  ['동호회비 (201-08)', '1인 월 1회 15,000원'],
+  ['자산취득비 (403-01)', '재물조사 대상 물품(책상·의자·전산장비 등)'],
+];
+
+const KW = {
+  banned: /(유흥|단란|룸살롱|룸싸롱|가라오케|가요주점|나이트|클럽|무도|요정|미용실|헤어|이용원|피부|네일|사우나|찜질|마사지|안마|지압|골프|스크린|노래방|노래연습|당구|PC방|피씨방|헬스|휘트니스|피트니스|스키|카지노|복권|로또|오락실|성인용품|총포)/i,
+  beer: /(호프|비어|맥주|펍|pub|포차|주점|이자카야|술집)/i,
+  travel: /(KTX|코레일|SRT|에스알|항공|대한항공|아시아나|제주항공|진에어|티웨이|에어부산|에어서울|이스타|호텔|모텔|숙박|리조트|게스트하우스|펜션|여기어때|야놀자|택시|카카오\s?T|카카오모빌리티|고속버스|시외버스|버스터미널|톨게이트|하이패스|도로공사)/i,
+  car: /(주유|오일뱅크|에너지|칼텍스|S-?OIL|충전소|정비|세차|타이어)/i,
+  public: /(우체국|우편|택배|대한통운|한진|로젠|롯데글로벌|통신|요금)/i,
+  supply: /(문구|오피스|알파|다이소|인쇄|출력|현수막|배너|복사|교보|예스24|알라딘|영풍|서점|도서|소모품|사무용품|토너|잉크|명찰|스티커|포장|쿠팡|네이버페이)/i,
+  rent: /(대관|대여|렌탈|렌터카|렌트|스터디룸|회의실|스페이스|공유오피스)/i,
+  flower: /(꽃|플라워|화환|조화|화원)/i,
+  asset: /(노트북|모니터|프린터|복합기|의자|책상|캐비넷|하이마트|전자랜드|애플스토어|삼성전자|LG전자)/i,
+  food: /(카페|커피|스타벅스|이디야|투썸|빽다방|메가|컴포즈|할리스|폴바셋|파리바게|뚜레쥬르|베이커리|제과|빵|떡|다과|쿠키|케이크|식당|음식|김밥|국밥|한식|중식|일식|양식|분식|치킨|피자|버거|고기|갈비|삼겹|횟집|회센터|초밥|돈까스|냉면|칼국수|도시락|편의점|GS25|CU|세븐일레븐|이마트24|마트|이마트|롯데마트|홈플러스|코스트코|정육|반찬|밥|키친|다이닝|레스토랑|비스트로|브런치|쌀국수|윈윈)/i,
+  snack: /(카페|커피|스타벅스|이디야|투썸|빽다방|메가|컴포즈|할리스|폴바셋|파리바게|뚜레쥬르|베이커리|제과|빵|떡|다과|쿠키|케이크|음료|생수|과자|아메리카노|라떼)/i,
+  meeting: /(회의|협의|간담|워크숍|교육|세미나|심사|자문회의|운영위)/,
+  overtime: /(야근|특근|초과근무|휴일근무|야간근무)/,
+  bizpromo: /(이사장|사무총장|접대|협약|MOU|외빈|내빈|방문|업무협약|간담회|기관)/i,
+};
+
+/* ================= 상태 ================= */
+const S = { receipts: [], settings: {} };
+let seq = 1;
+const $ = id => document.getElementById(id);
+const won = n => (Number(n) || 0).toLocaleString('ko-KR');
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+const pad = n => String(n).padStart(2, '0');
+const DOW = ['일','월','화','수','목','금','토'];
+
+function toKoreanAmount(n) {
+  n = Math.floor(Math.abs(Number(n) || 0));
+  if (!n) return '영';
+  const d = ['', '일', '이', '삼', '사', '오', '육', '칠', '팔', '구'], u = ['', '십', '백', '천'], big = ['', '만', '억', '조'];
+  let s = '', i = 0;
+  while (n > 0) {
+    const chunk = n % 10000;
+    if (chunk) {
+      let c = '', k = chunk, j = 0;
+      while (k > 0) { const x = k % 10; if (x) c = (x === 1 && j > 0 ? '' : d[x]) + u[j] + c; k = Math.floor(k / 10); j++; }
+      s = c + big[i] + s;
+    }
+    n = Math.floor(n / 10000); i++;
+  }
+  return s;
+}
+
+/* ================= 설정 ================= */
+const SETTING_IDS = ['s_team','s_name','s_rank','s_card','s_kwanhang','s_foodDefault','s_key'];
+function loadSettings() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem('rcpt.settings') || '{}'); } catch (e) {}
+  SETTING_IDS.forEach(id => { if (saved[id] != null) $(id).value = saved[id]; });
+  S.settings = readSettings();
+}
+function readSettings() { const o = {}; SETTING_IDS.forEach(id => o[id] = $(id).value.trim()); return o; }
+function saveSettings(show) {
+  S.settings = readSettings();
+  localStorage.setItem('rcpt.settings', JSON.stringify(S.settings));
+  if (show) { $('savedHint').textContent = '저장했어요.'; setTimeout(() => $('savedHint').textContent = '', 2000); }
+  updateKeyBanner(); renderAll();
+}
+function updateKeyBanner() {
+  const b = $('keyBanner');
+  if (S.settings.s_key) { b.style.display = 'none'; return; }
+  b.style.display = 'block';
+  b.innerHTML = '지금은 무료 글자인식으로 영수증을 읽어요. 정확도를 높이려면 <a href="#" onclick="go(\'settings\');return false">설정</a>에 Claude API 키를 넣어 주세요. 처음이라면 설정에서 팀·이름·법인카드도 함께 적어 주세요.';
+}
+
+/* ================= 탭 ================= */
+function go(tab) {
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  document.querySelectorAll('section.tab').forEach(s => s.classList.toggle('active', s.id === 'tab-' + tab));
+  renderAll();
+  window.scrollTo(0, 0);
+}
+$('nav').addEventListener('click', e => { const b = e.target.closest('button'); if (b) go(b.dataset.tab); });
+
+/* ================= 업로드 ================= */
+const drop = $('drop');
+drop.addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; });
+['dragenter','dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave','drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => addFiles(e.dataTransfer.files));
+window.addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])]; if (f.length) addFiles(f); });
+
+function loadImage(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const max = 1600, sc = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      res(c.toDataURL('image/jpeg', 0.9));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('이미지를 열 수 없어요 (HEIC 사진은 JPG로 바꿔서 올려 주세요)')); };
+    img.src = url;
+  });
+}
+
+async function addFiles(fileList) {
+  const files = [...fileList]; // 입력창을 비우면 FileList도 비워지므로 먼저 복사해요
+  for (const f of files) {
+    if (!f.type.startsWith('image/')) { alert(`${f.name}: 사진 파일(JPG/PNG)만 올릴 수 있어요.`); continue; }
+    const r = { id: seq++, fileName: f.name, img: '', status: '사진 여는 중', busy: true,
+      date: '', time: '', merchant: '', amount: 0, items: '', purpose: '', people: '', partner: '', cat: '', payType: '카드', raw: '' };
+    S.receipts.push(r); renderReceipts();
+    try {
+      r.img = await loadImage(f);
+      renderReceipts();
+      await readReceipt(r);
+    } catch (e) {
+      r.status = '읽기 실패: ' + e.message; r.err = true;
+    }
+    r.busy = false;
+    if (!r.cat) r.cat = classify(r);
+    renderReceipts();
+  }
+}
+
+/* ================= 영수증 읽기 ================= */
+async function readReceipt(r) {
+  if (S.settings.s_key) {
+    try { r.status = 'Claude가 읽는 중…'; renderReceipts(); await readWithClaude(r); r.status = 'Claude로 읽음'; return; }
+    catch (e) { console.warn(e); r.status = 'Claude 실패 → 무료 글자인식으로 읽는 중…'; renderReceipts(); r.claudeErr = e.message; }
+  } else { r.status = '글자인식 중… (처음엔 30초쯤 걸려요)'; renderReceipts(); }
+  await readWithTesseract(r);
+  r.status = '무료 글자인식으로 읽음 · 내용을 꼭 확인해 주세요' + (r.claudeErr ? ` (Claude 오류: ${r.claudeErr})` : '');
+}
+
+let anthropicMod = null;
+async function claudeClient() {
+  if (!anthropicMod) anthropicMod = await import('https://esm.sh/@anthropic-ai/sdk');
+  const Anthropic = anthropicMod.default;
+  // 이 파일은 사용자 본인 PC에서만 열고, 키도 본인 것이므로 브라우저 직접 호출을 허용해요.
+  return new Anthropic({ apiKey: S.settings.s_key, dangerouslyAllowBrowser: true });
+}
+
+async function askClaudeJSON(content, schema) {
+  const client = await claudeClient();
+  const res = await client.beta.messages.create({
+    model: 'claude-opus-5-5',
+    max_tokens: 16000,
+    betas: ['server-side-fallback-2026-07-01'],
+    fallbacks: 'default',
+    output_config: { effort: 'medium', format: { type: 'json_schema', schema } },
+    messages: [{ role: 'user', content }],
+  });
+  if (res.stop_reason === 'refusal') throw new Error('요청이 거절됐어요');
+  if (res.stop_reason === 'max_tokens') throw new Error('응답이 너무 길어 잘렸어요');
+  const t = res.content.find(b => b.type === 'text');
+  if (!t) throw new Error('응답이 비어 있어요');
+  return JSON.parse(t.text);
+}
+
+const RECEIPT_SCHEMA = {
+  type: 'object', additionalProperties: false,
+  required: ['date','time','merchant','merchant_type','total','items','card_last4','pay_type','suggested_purpose','category','raw_text'],
+  properties: {
+    date: { type: 'string', description: 'YYYY-MM-DD, 모르면 빈 문자열' },
+    time: { type: 'string', description: 'HH:MM, 모르면 빈 문자열' },
+    merchant: { type: 'string', description: '가맹점(상호)명' },
+    merchant_type: { type: 'string', description: '업종 (예: 카페, 한식당, 문구점, 호텔, 주점)' },
+    total: { type: 'integer', description: '실제 결제(승인) 금액, 원 단위 정수' },
+    items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['name','qty','amount'],
+      properties: { name: { type: 'string' }, qty: { type: 'integer' }, amount: { type: 'integer' } } } },
+    card_last4: { type: 'string' },
+    pay_type: { type: 'string', enum: ['카드', '현금'] },
+    suggested_purpose: { type: 'string', description: '품목으로 짐작한 짧은 지출목적 (예: 회의 다과, 행사 현수막 제작). 모르면 빈 문자열' },
+    category: { type: 'string', enum: Object.keys(CATS) },
+    raw_text: { type: 'string', description: '영수증에 적힌 글자를 줄 단위로 옮긴 것' },
+  },
+};
+
+async function readWithClaude(r) {
+  const catList = Object.entries(CATS).map(([k, v]) => `${k}: ${v.mok} > ${v.semok}`).join('\n');
+  const prompt = `한국 법인카드 영수증 사진이에요. 적힌 내용을 읽어서 JSON으로 정리해 주세요.
+- total은 부가세를 포함한 실제 결제(승인) 금액이에요. 취소 영수증이면 음수로 적어 주세요.
+- category는 아래 재단 예산 비목 코드 중 가장 알맞은 하나를 골라 주세요. 식비·다과처럼 회의비와 사업추진비 중 애매하면 ${S.settings.s_foodDefault || '203-01'}을 고르세요.
+${catList}
+- 사진에서 읽을 수 없는 칸은 빈 문자열(숫자는 0)로 두고 지어내지 마세요.`;
+  const data = await askClaudeJSON([
+    { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: r.img.split(',')[1] } },
+    { type: 'text', text: prompt },
+  ], RECEIPT_SCHEMA);
+  r.date = data.date || ''; r.time = data.time || ''; r.merchant = data.merchant || '';
+  r.merchantType = data.merchant_type || ''; r.amount = data.total || 0;
+  r.items = (data.items || []).map(i => `${i.name}${i.qty > 1 ? ' ×' + i.qty : ''} ${won(i.amount)}원`).join(', ');
+  r.payType = data.pay_type || '카드'; r.cardLast4 = data.card_last4 || '';
+  if (!r.purpose) r.purpose = data.suggested_purpose || '';
+  r.raw = data.raw_text || '';
+  r.cat = CATS[data.category] ? data.category : '';
+  r.catBy = 'Claude';
+}
+
+let tessWorker = null;
+async function readWithTesseract(r) {
+  if (!window.Tesseract) await new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    const fail = () => rej(new Error('글자인식 프로그램을 불러오지 못했어요. 인터넷 연결을 확인하거나 내용을 직접 입력해 주세요.'));
+    const t = setTimeout(fail, 20000);
+    s.onload = () => { clearTimeout(t); res(); }; s.onerror = () => { clearTimeout(t); fail(); };
+    document.head.appendChild(s);
+  });
+  if (!tessWorker) tessWorker = await Tesseract.createWorker('kor+eng');
+  const { data } = await tessWorker.recognize(r.img);
+  Object.assign(r, parseReceiptText(data.text));
+}
+
+/* 글자인식 결과에서 항목 뽑기 */
+function parseReceiptText(text) {
+  const raw = text;
+  const lines = text.split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const out = { raw, date: '', time: '', merchant: '', amount: 0, items: '', cardLast4: '' };
+  const num = s => parseInt(String(s).replace(/[^\d]/g, ''), 10) || 0;
+
+  // 날짜: 승인일시/매출일 줄을 먼저 보고, 없으면 첫 번째 날짜
+  const dateRe = /(20\d{2}|\d{2})\s*[.\-\/년]\s*(\d{1,2})\s*[.\-\/월]\s*(\d{1,2})/;
+  const dl = lines.find(l => /(승인|매출|거래|판매)\s*(일시|일자|일)/.test(l) && dateRe.test(l)) || lines.find(l => dateRe.test(l));
+  if (dl) {
+    const m = dl.match(dateRe); let y = +m[1]; if (y < 100) y += 2000;
+    if (+m[2] >= 1 && +m[2] <= 12 && +m[3] >= 1 && +m[3] <= 31) out.date = `${y}-${pad(m[2])}-${pad(m[3])}`;
+    const t = dl.match(/(\d{1,2}):(\d{2})/); if (t) out.time = `${pad(t[1])}:${t[2]}`;
+  }
+  // 금액: 승인/결제/합계 줄의 금액 중 가장 큰 값
+  const amtLines = lines.filter(l => /(승인\s*금액|결제\s*금액|받을\s*금액|받은\s*금액|합\s*계|총\s*액|판매\s*금액|청구\s*금액|신용\s*카드|카드\s*결제)/.test(l));
+  const amts = amtLines.flatMap(l => (l.match(/\d{1,3}(?:[,.]\d{3})+|\d{4,7}/g) || []).map(num)).filter(n => n >= 100 && n < 100000000);
+  if (amts.length) out.amount = Math.max(...amts);
+  else {
+    const all = lines.flatMap(l => (l.match(/\d{1,3}(?:,\d{3})+/g) || []).map(num));
+    if (all.length) out.amount = Math.max(...all);
+  }
+  // 상호
+  const ml = lines.find(l => /(상\s*호|가맹점\s*명|매장\s*명|가맹점)\s*[:：\]]?/.test(l));
+  if (ml) out.merchant = ml.replace(/.*?(상\s*호|가맹점\s*명|매장\s*명|가맹점)\s*[:：\]]?\s*/, '').replace(/\[.*?\]/g, '').trim();
+  if (!out.merchant) out.merchant = (lines.find(l => !/(영수증|receipt|재발행|사업자|대표|전화|TEL|주소|\d{3}-\d{2}-\d{5})/i.test(l) && /[가-힣A-Za-z]{2,}/.test(l)) || '').slice(0, 30);
+  // 카드번호 끝 4자리
+  const cl = lines.find(l => /카드\s*번호/.test(l));
+  if (cl) { const m = cl.match(/(\d{4})\s*$/); if (m) out.cardLast4 = m[1]; }
+  // 품목: '상품명' 머리줄과 '합계' 사이
+  const hi = lines.findIndex(l => /(상\s*품\s*명|품\s*명|메\s*뉴)/.test(l));
+  const ti = lines.findIndex((l, i) => i > hi && /(합\s*계|소\s*계|과세|부가세)/.test(l));
+  if (hi >= 0 && ti > hi) out.items = lines.slice(hi + 1, ti).filter(l => !/^[-=*]+$/.test(l)).slice(0, 8).join(', ');
+  return out;
+}
+
+/* ================= 비목 분류 ================= */
+function classify(r) {
+  const hay = `${r.merchant} ${r.merchantType || ''} ${r.items}`;
+  const p = r.purpose || '';
+  if (KW.overtime.test(p)) return '201-05';
+  if (KW.flower.test(hay)) return '201-16';
+  if (KW.travel.test(hay)) return '202-01';
+  if (KW.car.test(hay)) return '201-10';
+  if (KW.rent.test(hay) || /대관|임차/.test(p)) return '201-07';
+  if (KW.asset.test(hay)) return '403-01';
+  if (KW.public.test(hay)) return '201-02';
+  if (KW.food.test(hay) || KW.beer.test(hay) || /식사|다과|중식|석식|조식|간식|식비/.test(p)) {
+    if (KW.meeting.test(p)) return '203-03';
+    if (KW.bizpromo.test(p)) return '203-01';
+    return S.settings.s_foodDefault || '203-01';
+  }
+  if (KW.supply.test(hay) || /인쇄|제작|구입|구매|현수막|수수료|사례/.test(p)) return '201-01';
+  return '';
+}
+
+/* ================= 지침 검토 ================= */
+function check(r) {
+  const out = [];
+  const c = CATS[r.cat];
+  const n = parseInt(r.people, 10) || 0;
+  const amt = Number(r.amount) || 0;
+  const hay = `${r.merchant} ${r.merchantType || ''} ${r.items}`;
+  const isBiz = r.cat && r.cat.startsWith('203');
+  const per = n ? Math.round(amt / n) : 0;
+
+  if (!r.date) out.push(['warn', '사용일자를 읽지 못했어요. 직접 넣어 주세요.']);
+  if (!amt) out.push(['warn', '금액을 읽지 못했어요. 직접 넣어 주세요.']);
+  if (!c) out.push(['warn', '비목을 고르지 못했어요. 직접 골라 주세요.']);
+  if (!r.purpose) out.push(['warn', '지출목적을 적어 주세요.']);
+
+  const banned = hay.match(KW.banned);
+  if (banned) out.push([isBiz ? 'bad' : 'warn', `클린카드 제한업종으로 보여요 ('${banned[0]}'). 업무추진비로 쓸 수 없어요.`]);
+  else if (KW.beer.test(hay)) out.push(['warn', '주점·호프로 보여요. 비어홀·맥주홀은 클린카드 제한업종(일반유흥주점)이라 업종을 확인해 주세요.']);
+
+  if (r.cat === '203-03') {
+    if (!n) out.push(['warn', '회의비는 1인 한도(15,000원)를 확인해야 해서 인원을 넣어 주세요.']);
+    else if (per > 15000) out.push(['bad', `1인당 ${won(per)}원으로 회의비 한도(1식 15,000원)를 넘어요.`]);
+    else if (KW.snack.test(hay) && per > 5000) out.push(['warn', `다과라면 1인 5,000원까지예요. 지금 1인당 ${won(per)}원이에요.`]);
+    else out.push(['ok', `1인당 ${won(per)}원 · 회의비 한도(15,000원) 안이에요.`]);
+  }
+  if (r.cat === '203-01') {
+    if (!n) out.push(['warn', '사업추진비는 1인 한도(30,000원)를 확인해야 해서 인원을 넣어 주세요.']);
+    else if (per > 30000) out.push(['bad', `1인당 ${won(per)}원으로 사업추진비 한도(30,000원)를 넘어요.`]);
+    else out.push(['ok', `1인당 ${won(per)}원 · 사업추진비 한도(30,000원) 안이에요.`]);
+    out.push(['info', '사업추진비는 이사장·사무총장이 관계전문가와 협의하거나 사무총장 승인을 받은 경우에 써요. 일반 회의 식비라면 회의비를 고르세요.']);
+  }
+  if (r.cat === '201-05') {
+    if (!n) out.push(['warn', '특근매식비는 1식 10,000원 한도라 인원을 넣어 주세요.']);
+    else if (per > 10000) out.push(['bad', `1인당 ${won(per)}원으로 특근매식비 한도(1식 10,000원)를 넘어요.`]);
+    else out.push(['ok', `1인당 ${won(per)}원 · 특근매식비 한도 안이에요.`]);
+  }
+  if (r.cat === '201-16' && amt > 100000) out.push(['bad', '대외 화환·조화는 1회 10만원 이하예요.']);
+  if (r.cat === '403-01') out.push(['info', '자산취득비는 재물조사 대상 물품이에요. 소모품이면 일반수용비로 바꿔 주세요.']);
+  if (isBiz) {
+    if (amt >= 500000 && !r.partner) out.push(['bad', '업무추진비 건당 50만원 이상은 주된 상대방의 소속·성명을 꼭 적어야 해요.']);
+    if (!r.partner) out.push(['warn', '업무추진비는 집행대상(상대방)을 적어야 해요. "상대방" 칸을 채워 주세요.']);
+  }
+  if (r.date) {
+    const d = new Date(r.date + 'T00:00:00');
+    if (!isNaN(d) && (d.getDay() === 0 || d.getDay() === 6)) out.push(['info', `${DOW[d.getDay()]}요일 사용이에요. 행사·출장 등 사유를 지출목적에 적어 두면 좋아요.`]);
+  }
+  if (!out.some(x => x[0] === 'bad' || x[0] === 'warn')) out.unshift(['ok', '지침상 문제없어 보여요.']);
+  return out;
+}
+
+/* ================= ① 영수증 목록 ================= */
+function catOptions(sel) {
+  return '<option value="">— 비목 선택 —</option>' + Object.entries(CATS).map(([k, v]) =>
+    `<option value="${k}" ${k === sel ? 'selected' : ''}>${v.mok} > ${v.semok} (${v.mokCode}-${v.semokCode})</option>`).join('');
+}
+function renderReceipts() {
+  $('cntR').textContent = S.receipts.length;
+  const list = $('rcList');
+  const focused = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.k ? [document.activeElement.closest('.rc')?.dataset.id, document.activeElement.dataset.k] : null;
+  list.innerHTML = S.receipts.map(r => {
+    const checks = r.busy ? [] : check(r);
+    return `<div class="rc" data-id="${r.id}">
+      <div class="thumb" style="background-image:url('${r.img}')" data-zoom="${r.id}"></div>
+      <div>
+        <div class="head">
+          <span class="title">#${r.id} ${esc(r.merchant || r.fileName)}</span>
+          <span class="row"><span class="status ${r.busy ? 'busy' : ''} ${r.err ? 'err' : ''}">${esc(r.status)}</span>
+          <button class="btn sm" data-act="reread" ${r.busy ? 'disabled' : ''}>다시 읽기</button>
+          <button class="btn sm danger" data-act="del">삭제</button></span>
+        </div>
+        <div class="grid">
+          <label class="f">사용일자<input type="date" data-k="date" value="${esc(r.date)}"></label>
+          <label class="f">사용처<input data-k="merchant" value="${esc(r.merchant)}"></label>
+          <label class="f">사용금액 (원)<input type="number" data-k="amount" value="${r.amount || ''}"></label>
+          <label class="f">인원 (명)<input type="number" min="0" data-k="people" value="${esc(r.people)}" placeholder="식비·다과는 필수"></label>
+          <label class="f wide">지출목적<input data-k="purpose" value="${esc(r.purpose)}" placeholder="예) 업무협약 다과, 1일차 업무협의 중식"></label>
+          <label class="f">비목 ${r.catBy ? '<span class="hint">(' + r.catBy + ' 추천)</span>' : ''}<select data-k="cat">${catOptions(r.cat)}</select></label>
+          <label class="f">상대방 (업무추진비)<input data-k="partner" value="${esc(r.partner)}" placeholder="예) 제주더큰내일센터 홍길동 외 5명"></label>
+          <label class="f">결제<select data-k="payType"><option ${r.payType === '카드' ? 'selected' : ''}>카드</option><option ${r.payType === '현금' ? 'selected' : ''}>현금</option></select></label>
+          <label class="f wide">품목<input data-k="items" value="${esc(r.items)}"></label>
+        </div>
+        <div class="checks">${checks.map(([t, m]) => `<div class="chk ${t}">${t === 'ok' ? '✔' : t === 'bad' ? '✖ 위반' : t === 'warn' ? '⚠ 확인' : 'ⓘ'} ${esc(m)}</div>`).join('')}</div>
+        ${r.raw ? `<details class="raw"><summary>읽은 글자 보기</summary><pre>${esc(r.raw)}</pre></details>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+  if (focused) { const el = list.querySelector(`.rc[data-id="${focused[0]}"] [data-k="${focused[1]}"]`); if (el) { el.focus(); if (el.setSelectionRange && el.type !== 'number' && el.type !== 'date') el.setSelectionRange(el.value.length, el.value.length); } }
+  renderSummary();
+}
+$('rcList').addEventListener('change', onField);
+$('rcList').addEventListener('input', e => { if (e.target.tagName === 'INPUT' && e.target.type !== 'date') onField(e, true); });
+function onField(e, soft) {
+  const el = e.target, k = el.dataset.k; if (!k) return;
+  const r = S.receipts.find(x => x.id == el.closest('.rc').dataset.id); if (!r) return;
+  r[k] = k === 'amount' ? (parseInt(el.value, 10) || 0) : el.value;
+  if (k === 'cat') r.catBy = '';
+  if (k === 'purpose' && !r.catBy && !soft) { const c = classify(r); if (c) r.cat = c; }
+  if (soft) { const box = el.closest('.rc').querySelector('.checks'); box.innerHTML = check(r).map(([t, m]) => `<div class="chk ${t}">${t === 'ok' ? '✔' : t === 'bad' ? '✖ 위반' : t === 'warn' ? '⚠ 확인' : 'ⓘ'} ${esc(m)}</div>`).join(''); renderSummary(); }
+  else renderReceipts();
+}
+$('rcList').addEventListener('click', async e => {
+  const z = e.target.dataset.zoom;
+  if (z) { $('modalImg').src = S.receipts.find(x => x.id == z).img; $('modal').classList.add('on'); return; }
+  const b = e.target.closest('button[data-act]'); if (!b) return;
+  const id = b.closest('.rc').dataset.id, r = S.receipts.find(x => x.id == id);
+  if (b.dataset.act === 'del') { if (confirm('이 영수증을 지울까요?')) { S.receipts = S.receipts.filter(x => x !== r); renderReceipts(); } }
+  if (b.dataset.act === 'reread') {
+    r.busy = true; r.err = false; r.catBy = ''; renderReceipts();
+    try { await readReceipt(r); } catch (err) { r.status = '읽기 실패: ' + err.message; r.err = true; }
+    r.busy = false; if (!r.cat) r.cat = classify(r); renderReceipts();
+  }
+});
+function clearAll() { if (confirm('올린 영수증을 모두 지울까요?')) { S.receipts = []; renderReceipts(); } }
+
+function groups() {
+  const g = {};
+  S.receipts.filter(r => !r.busy).forEach(r => { const k = r.cat || '미분류'; (g[k] = g[k] || []).push(r); });
+  return Object.keys(g).sort().map(k => ({ key: k, cat: CATS[k], list: g[k].sort((a, b) => (a.date || '').localeCompare(b.date || '')), total: g[k].reduce((s, r) => s + (Number(r.amount) || 0), 0) }));
+}
+function renderSummary() {
+  const gs = groups();
+  $('summaryCard').style.display = S.receipts.length ? 'block' : 'none';
+  const total = gs.reduce((s, g) => s + g.total, 0);
+  $('sumTable').innerHTML = '<tr><th>목</th><th>세목</th><th>건수</th><th style="text-align:right">금액</th></tr>' +
+    gs.map(g => `<tr><td>${g.cat ? g.cat.mok : '<b style="color:var(--bad)">미분류</b>'}</td><td>${g.cat ? g.cat.semok : '-'}</td><td>${g.list.length}건</td><td class="num">${won(g.total)}원</td></tr>`).join('') +
+    `<tr><td colspan="3"><b>총계</b></td><td class="num"><b>${won(total)}원</b></td></tr>`;
+}
+
+/* ================= ② 양식2 ================= */
+function userLine() { const s = S.settings; return [s.s_team, s.s_name, s.s_rank].filter(Boolean).join(' ') || '(설정에서 팀·이름을 넣어 주세요)'; }
+function renderForm2() {
+  const rs = S.receipts.filter(r => !r.busy);
+  if (!rs.length) { $('form2Docs').innerHTML = '<p class="hint">먼저 ① 탭에서 영수증을 올려 주세요.</p>'; return; }
+  $('form2Docs').innerHTML = rs.map(r => {
+    const c = CATS[r.cat];
+    return `<div class="page">
+      <div class="f2-cap">[양식2] 영수증 증빙자료(일반지출, 출장여비)</div>
+      <table class="f2">
+        <colgroup><col style="width:21%"><col style="width:38%"><col style="width:17%"><col style="width:24%"></colgroup>
+        <tr><td colspan="4" class="ttl">법인카드 영수증 증빙자료</td></tr>
+        <tr><td class="lb">구 분</td><td contenteditable>${esc(S.settings.s_card || '법인카드')}</td><td class="lb" style="letter-spacing:0">사용일자</td><td contenteditable>${esc(r.date)}</td></tr>
+        <tr><td class="lb">사 용 자</td><td colspan="3" contenteditable>${esc(userLine())}</td></tr>
+        <tr><td class="lb" style="letter-spacing:0">지출목적</td><td colspan="3" contenteditable>${esc(r.purpose)}</td></tr>
+        <tr><td class="lb">사 용 처</td><td colspan="3" contenteditable>${esc(r.merchant)}</td></tr>
+        <tr><td class="lb" style="letter-spacing:0">사용금액</td><td colspan="3" contenteditable>${won(r.amount)}원<span class="sub">* 비목: ${c ? `${c.mok} > ${c.semok}` : '(비목 미선택)'}</span></td></tr>
+        <tr><td colspan="4" class="rh">영 수 증 (영수증 내 세부내역 필수)</td></tr>
+        <tr><td colspan="4" class="img"><img src="${r.img}" alt="영수증"></td></tr>
+      </table>
+      <div class="f2-foot">재단법인 청년재단</div>
+    </div>`;
+  }).join('');
+}
+
+/* ================= ③ 결과보고 ================= */
+const R_IDS = ['r_title','r_suffix','r_date','r_event','r_theme','r_when','r_where','r_who','r_purpose','r_people','r_content','r_sched','r_result','r_next'];
+function loadReport() {
+  let saved = {}; try { saved = JSON.parse(localStorage.getItem('rcpt.report') || '{}'); } catch (e) {}
+  R_IDS.forEach(id => { if (saved[id] != null) $(id).value = saved[id]; });
+  if (!$('r_date').value) { const d = new Date(); $('r_date').value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+  R_IDS.forEach(id => $(id).addEventListener('input', () => { saveReport(); renderReport(); }));
+}
+function saveReport() { const o = {}; R_IDS.forEach(id => o[id] = $(id).value); localStorage.setItem('rcpt.report', JSON.stringify(o)); }
+const lines = id => $(id).value.split('\n').map(s => s.trim()).filter(Boolean);
+const shortDate = d => { if (!d) return ''; const x = new Date(d + 'T00:00:00'); return `${x.getMonth() + 1}.${x.getDate()}.`; };
+
+function budgetDetail(g) {
+  // 비목 안에서 날짜별 일차 번호를 매겨 세부내역 문장을 만들어요.
+  const days = [...new Set(S.receipts.filter(r => r.date).map(r => r.date))].sort();
+  return g.list.map(r => {
+    const di = days.indexOf(r.date);
+    const spanDays = days.length ? (new Date(days[days.length - 1]) - new Date(days[0])) / 864e5 : 0;
+    const what = r.purpose || r.merchant || g.cat?.semok || '';
+    // 며칠짜리 행사(5일 이내)면 'N일차', 아니면 '월.일.' / 목적에 이미 일차나 날짜가 있으면 붙이지 않아요
+    const when = /\d+\s*일차|\d{1,2}\.\s?\d{1,2}\./.test(what) ? ''
+      : days.length > 1 && spanDays <= 4 && di >= 0 ? `${di + 1}일차` : shortDate(r.date);
+    return `- ${when} ${what} ${won(r.amount)}원 × 1식 = ${won(r.amount)}원`.replace(/\s+/g, ' ');
+  });
+}
+
+function renderReport() {
+  const v = id => esc($(id).value.trim());
+  const gs = groups();
+  const total = gs.reduce((s, g) => s + g.total, 0);
+  const dd = $('r_date').value ? new Date($('r_date').value + 'T00:00:00') : null;
+  const dateline = dd ? `${dd.getFullYear()}.${pad(dd.getMonth() + 1)}.${pad(dd.getDate())}.(${DOW[dd.getDay()]})` : '';
+  const list = (id, cls = 'o', mark = 'ㅇ') => lines(id).map(l => `<div class="${cls}">${mark} ${esc(l)}</div>`).join('');
+
+  // 참석자 표
+  let peopleHtml = '';
+  const ppl = lines('r_people').map(l => l.split(/\s*[,，]\s*/));
+  if (ppl.length) {
+    const rows = []; let i = 0;
+    while (i < ppl.length) {
+      let j = i; while (j + 1 < ppl.length && ppl[j + 1][0] === ppl[i][0]) j++;
+      const span = j - i + 1;
+      for (let k = i; k <= j; k++) {
+        const p = ppl[k];
+        rows.push(`<tr>${k === i ? `<td rowspan="${span}">${esc(p[0])} ${span}명</td><td rowspan="${span}">${esc(p[1] || '')}</td>` : ''}<td>${esc(p[2] || '')}</td><td>${esc(p[3] || '')}</td></tr>`);
+      }
+      i = j + 1;
+    }
+    peopleHtml = `<table><colgroup><col style="width:20%"><col style="width:40%"><col style="width:15%"><col style="width:25%"></colgroup>
+      <tr><th colspan="2">역할</th><th>성함</th><th>소속</th></tr>${rows.join('')}</table>`;
+  }
+
+  // 세부일정
+  let schedHtml = '', buf = [];
+  const flush = () => { if (buf.length) { schedHtml += `<table><colgroup><col style="width:17%"><col style="width:20%"><col style="width:43%"><col style="width:20%"></colgroup><tr><th>시간</th><th>장소</th><th>주요 내용</th><th>비고</th></tr>${buf.join('')}</table>`; buf = []; } };
+  lines('r_sched').forEach(l => {
+    if (l.startsWith('#')) { flush(); schedHtml += `<div class="o">ㅇ ${esc(l.replace(/^#\s*/, ''))}</div>`; }
+    else { const c = l.split(/\s*[,，]\s*/); buf.push(`<tr><td>${esc(c[0] || '')}</td><td>${esc(c[1] || '')}</td><td>${esc(c[2] || '')}</td><td>${esc(c[3] || '-')}</td></tr>`); }
+  });
+  flush();
+
+  // 주요 결과
+  const circled = ['①','②','③','④','⑤','⑥','⑦','⑧','⑨','⑩']; let ci = 0;
+  const resultHtml = lines('r_result').map(l => l.startsWith('#') ? `<div class="o" style="font-weight:700">${circled[ci++] || '-'} ${esc(l.replace(/^#\s*/, ''))}</div>`
+    : l.startsWith('※') ? `<div class="k">${esc(l)}</div>` : `<div class="d">ㅇ ${esc(l.replace(/^[-ㅇo]\s*/, ''))}</div>`).join('');
+
+  // 소요예산 표: 목 단위로 묶고 세목별로 한 줄
+  const byMok = {};
+  gs.forEach(g => { const m = g.cat ? g.cat.mok : '미분류'; (byMok[m] = byMok[m] || []).push(g); });
+  const budgetRows = Object.entries(byMok).map(([mok, arr]) => arr.map((g, i) =>
+    `<tr>${i === 0 ? `<td rowspan="${arr.length}">${esc(mok)}</td>` : ''}<td>${g.cat ? esc(g.cat.semok) : '-'}</td><td class="l">${budgetDetail(g).map(esc).join('<br>')}</td><td class="r">${won(g.total)}원</td></tr>`).join('')).join('');
+  const kh = S.settings.s_kwanhang || '관)청년재단(1000) 항)○○(000)';
+  const codes = gs.filter(g => g.cat).map(g => `<div>- ${esc(kh)} 목)${esc(g.cat.mok)}(${g.cat.mokCode}) 세목)${esc(g.cat.semok)}(${g.cat.semokCode})</div>`).join('');
+
+  const sec = (title, body) => body ? `<h3>□ ${title}</h3>${body}` : '';
+  const overview = [
+    ['행 사 명', v('r_event')], ['주　　제', v('r_theme')], ['일　　시', v('r_when')], ['장　　소', v('r_where')], ['참석대상', v('r_who')],
+  ].filter(x => x[1]).map(x => `<div class="o">ㅇ <b>(${x[0]})</b> ${x[1]}</div>`).join('');
+
+  $('reportDocs').innerHTML = `<div class="page rp" id="reportPage">
+    <div class="logo">청년재단</div>
+    <div class="titlebox" contenteditable>${v('r_title') || '(사업명)'}<br>${v('r_suffix')}</div>
+    <div class="dateline">&lt;${dateline}, 청년재단 ${esc(S.settings.s_team || '')}&gt;</div>
+    ${sec('추진목적', list('r_purpose'))}
+    ${sec('행사개요', overview + peopleHtml + (lines('r_content').length ? `<div class="o">ㅇ <b>(주요내용)</b></div>${list('r_content', 'd', '-')}` : ''))}
+    ${sec('세부일정', schedHtml)}
+    ${sec('주요 결과', resultHtml)}
+    ${sec('향후 추진방향', list('r_next'))}
+    <h3>□ 소요예산 금${toKoreanAmount(total)}원정 (금${won(total)}원)</h3>
+    ${gs.length ? `<table><colgroup><col style="width:14%"><col style="width:14%"><col style="width:52%"><col style="width:20%"></colgroup>
+      <tr><th>목</th><th>세 목</th><th>세부내역</th><th>금 액</th></tr>${budgetRows}
+      <tr><th colspan="3">총 계</th><td class="r"><b>${won(total)}원</b></td></tr></table>
+      <div class="codes" contenteditable>${codes}</div>` : '<p class="hint">영수증을 올리면 소요예산이 자동으로 채워져요.</p>'}
+  </div>`;
+}
+
+const DRAFT_SCHEMA = {
+  type: 'object', additionalProperties: false,
+  required: ['title','event','theme','purpose','content','result','next'],
+  properties: {
+    title: { type: 'string' }, event: { type: 'string' }, theme: { type: 'string' },
+    purpose: { type: 'array', items: { type: 'string' } },
+    content: { type: 'array', items: { type: 'string' } },
+    result: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['heading','points'],
+      properties: { heading: { type: 'string' }, points: { type: 'array', items: { type: 'string' } } } } },
+    next: { type: 'array', items: { type: 'string' } },
+  },
+};
+async function draftReport() {
+  if (!S.settings.s_key) { alert('초안 쓰기는 Claude API 키가 필요해요. 설정에서 넣어 주세요.'); return; }
+  const memo = prompt('행사 내용을 자유롭게 메모해 주세요. (무엇을 했는지, 누가 왔는지, 논의된 내용, 다음 계획 등)\n지금 칸에 적힌 내용도 함께 참고해요.');
+  if (!memo) return;
+  const btn = $('draftBtn'); btn.disabled = true; $('draftHint').textContent = '초안을 쓰는 중이에요… (30초~1분)';
+  try {
+    const cur = R_IDS.map(id => `${id}: ${$(id).value}`).join('\n');
+    const spend = S.receipts.map(r => `${r.date} ${r.merchant} ${won(r.amount)}원 ${r.purpose}`).join('\n');
+    const d = await askClaudeJSON([{ type: 'text', text:
+`청년재단 내부 결과보고서 초안을 써 주세요. 개조식 공문체로, 문장은 "~ 모색", "~ 필요", "~ 확인"처럼 명사형으로 끝내요.
+메모에 없는 사실(숫자, 이름, 성과)은 지어내지 말고, 모르는 칸은 빈 문자열이나 빈 배열로 두세요.
+result는 소제목(heading)마다 2~3개의 요점(points)으로 정리해요.
+
+[메모]
+${memo}
+
+[지금 입력된 내용]
+${cur}
+
+[지출 내역]
+${spend}` }], DRAFT_SCHEMA);
+    const setIf = (id, val) => { if (val && (!$(id).value.trim() || confirm(`'${id}' 칸을 초안으로 바꿀까요?`))) $(id).value = val; };
+    setIf('r_title', d.title); setIf('r_event', d.event); setIf('r_theme', d.theme);
+    setIf('r_purpose', d.purpose.join('\n')); setIf('r_content', d.content.join('\n'));
+    setIf('r_result', d.result.map(x => `# ${x.heading}\n${x.points.join('\n')}`).join('\n'));
+    setIf('r_next', d.next.join('\n'));
+    saveReport(); renderReport();
+    $('draftHint').textContent = '초안을 넣었어요. 사실과 다른 곳이 없는지 꼭 확인해 주세요.';
+  } catch (e) { $('draftHint').textContent = '초안 쓰기 실패: ' + e.message; }
+  btn.disabled = false;
+}
+
+function downloadDoc() {
+  renderReport();
+  const css = [...document.styleSheets].map(s => { try { return [...s.cssRules].map(r => r.cssText).join('\n'); } catch (e) { return ''; } }).join('\n');
+  const html = `<html><head><meta charset="utf-8"><style>${css} .page{box-shadow:none;width:auto;min-height:0;padding:0}</style></head><body>${$('reportPage').outerHTML}</body></html>`;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + html], { type: 'application/msword' }));
+  a.download = ($('r_title').value.trim() || '결과보고').replace(/[\\/:*?"<>|]/g, '') + '_결과보고.doc';
+  a.click();
+}
+
+/* ================= ④ 업무추진비 집행내역 ================= */
+function renderExpList() {
+  const rs = S.receipts.filter(r => !r.busy && r.cat && r.cat.startsWith('203')).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  if (!rs.length) { $('expDocs').innerHTML = '<p class="hint">업무추진비로 분류된 영수증이 없어요.</p>'; return; }
+  const card = rs.filter(r => r.payType !== '현금'), cash = rs.filter(r => r.payType === '현금');
+  const sum = a => a.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+  $('expDocs').innerHTML = `<div class="page ex">
+    <h2>업무추진비 집행내역</h2>
+    <table>
+      <colgroup><col style="width:14%"><col style="width:21%"><col style="width:17%"><col style="width:19%"><col style="width:9%"><col style="width:7%"><col style="width:13%"></colgroup>
+      <tr><th>사용일자</th><th>집행내역<br>(목적)</th><th>사용처<br>(장소)</th><th>집행<br>대상자</th><th>집행구분</th><th>인원<br>(명)</th><th>집행금액<br>(원)</th></tr>
+      ${rs.map(r => `<tr><td>${esc(r.date)}</td><td contenteditable>${esc(r.purpose)}</td><td contenteditable>${esc(r.merchant)}</td><td contenteditable>${esc(r.partner)}</td><td>${esc(r.payType)}</td><td>${esc(r.people)}</td><td class="r">${won(r.amount)}</td></tr>`).join('')}
+      <tr><th>계</th><td colspan="3" style="text-align:left">· 카드 ${card.length}회<br>· 현금 ${cash.length}회</td><td></td><td></td><td class="r">· 카드 ${won(sum(card))}<br>· 현금 ${won(sum(cash))}</td></tr>
+    </table>
+  </div>`;
+}
+
+/* ================= 공통 ================= */
+function renderAll() {
+  const t = document.querySelector('section.tab.active')?.id;
+  if (t === 'tab-form2') renderForm2();
+  if (t === 'tab-report') renderReport();
+  if (t === 'tab-expList') renderExpList();
+}
+window.addEventListener('beforeunload', e => { if (S.receipts.length) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeprint', renderAll);
+
+$('ruleTable').innerHTML = '<tr><th>항목</th><th>기준</th></tr>' + RULE_ROWS.map(r => `<tr><td style="white-space:nowrap">${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+loadSettings(); loadReport(); updateKeyBanner(); renderReceipts();
+SETTING_IDS.forEach(id => $(id).addEventListener('change', () => saveSettings(false)));
+</script>
+</body>
+</html>

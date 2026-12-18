@@ -101,6 +101,7 @@
   .rp th { background:#e9e9e9; }
   .rp td.l { text-align:left; }
   .rp td.r { text-align:right; }
+  .rp .budget td.l { line-height:1.6; }
   .rp .codes { font-family:"Malgun Gothic",sans-serif; font-size:10pt; margin-top:2mm; }
   .rp .ed { white-space:pre-wrap; }
 
@@ -141,7 +142,7 @@
     <button data-tab="receipts" class="active">① 영수증 올리기 <span class="count" id="cntR">0</span></button>
     <button data-tab="form2">② 영수증 증빙자료</button>
     <button data-tab="report">③ 결과보고</button>
-    <button data-tab="expList">④ 업무추진비 집행내역</button>
+    <button data-tab="expList">④ 소요예산·집행내역</button>
     <button data-tab="settings">⚙ 설정</button>
   </nav>
 </header>
@@ -212,12 +213,13 @@
   <div class="docs" id="reportDocs"></div>
 </section>
 
-<!-- ================= ④ 업무추진비 집행내역 ================= -->
+<!-- ================= ④ 소요예산·업무추진비 집행내역 ================= -->
 <section class="tab" id="tab-expList">
   <div class="card noprint">
     <div class="row">
-      <button class="btn primary" onclick="savePdf('expDocs', '업무추진비_집행내역')">PDF로 저장</button>
-      <span class="hint">예산편성 및 집행지침 〈붙임〉 표준서식이에요. 업무추진비(사업추진비·관서업무비·회의비)로 분류된 영수증만 들어가요.</span>
+      <button class="btn primary" onclick="copyBudget()">소요예산 표 복사</button>
+      <button class="btn" onclick="savePdf('expDocs', '소요예산_집행내역')">PDF로 저장</button>
+      <span class="hint" id="copyHint">올린 영수증을 비목별로 묶어 소요예산 표를 만들어요. 같은 내역·같은 금액은 '× 2명'처럼 합쳐요. 복사해서 한글에 붙여 넣을 수 있어요.<br>세부내역 이름과 비고(*임원 실비처리 등)는 ① 탭의 영수증마다 고칠 수 있어요. 아래쪽은 집행지침 〈붙임〉의 업무추진비 집행내역 표준서식이에요.</span>
     </div>
   </div>
   <div class="docs" id="expDocs"></div>
@@ -228,10 +230,10 @@
   <div class="card">
     <h2>작성자 정보 <small>이 컴퓨터의 브라우저에만 저장돼요</small></h2>
     <div class="grid">
-      <label class="f">팀<input id="s_team" placeholder="정책기획팀"></label>
-      <label class="f">이름<input id="s_name" placeholder="홍길동"></label>
-      <label class="f">직급<input id="s_rank" placeholder="매니저"></label>
-      <label class="f">법인카드 구분<input id="s_card" placeholder="정책기획팀 법인카드(7012)"></label>
+      <label class="f">팀<input id="s_team" value="정책기획팀" placeholder="정책기획팀"></label>
+      <label class="f">이름<input id="s_name" value="박지윤" placeholder="홍길동"></label>
+      <label class="f">직급<input id="s_rank" value="매니저" placeholder="매니저"></label>
+      <label class="f">법인카드 끝 4자리 (영수증에서 못 읽을 때)<input id="s_card" value="7012" placeholder="7012"></label>
       <label class="f wide">예산과목 (관·항)<input id="s_kwanhang" placeholder="관)청년재단(1000) 항)청년정책허브(101)_ 청년정책공론장"></label>
       <label class="f">식비·다과 기본 비목
         <select id="s_foodDefault">
@@ -377,7 +379,7 @@ const SETTING_IDS = ['s_team','s_name','s_rank','s_card','s_kwanhang','s_foodDef
 function loadSettings() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem('rcpt.settings') || '{}'); } catch (e) {}
-  SETTING_IDS.forEach(id => { if (saved[id] != null) $(id).value = saved[id]; });
+  SETTING_IDS.forEach(id => { if (saved[id]) $(id).value = saved[id]; });
   S.settings = readSettings();
 }
 function readSettings() { const o = {}; SETTING_IDS.forEach(id => o[id] = $(id).value.trim()); return o; }
@@ -441,7 +443,7 @@ async function addFiles(fileList) {
   for (const f of files) {
     if (!f.type.startsWith('image/')) { uiAlert(`${f.name}: 사진 파일(JPG/PNG)만 올릴 수 있어요.`); continue; }
     const r = { id: seq++, fileName: f.name, img: '', status: '사진 여는 중', busy: true,
-      date: '', time: '', merchant: '', amount: 0, items: '', purpose: '', people: '', partner: '', cat: '', payType: '카드', raw: '' };
+      date: '', time: '', merchant: '', amount: 0, items: '', purpose: '', people: '', partner: '', cat: '', payType: '카드', raw: '', label: '', note: '' };
     S.receipts.push(r); renderReceipts();
     try {
       r.img = await loadImage(f);
@@ -768,7 +770,10 @@ function renderReceipts() {
           <label class="f">비목 ${r.catBy ? '<span class="hint">(' + r.catBy + ' 추천)</span>' : ''}<select data-k="cat">${catOptions(r.cat)}</select></label>
           <label class="f">상대방 (업무추진비)<input data-k="partner" value="${esc(r.partner)}" placeholder="예) 제주더큰내일센터 홍길동 외 5명"></label>
           <label class="f">결제<select data-k="payType"><option ${r.payType === '카드' ? 'selected' : ''}>카드</option><option ${r.payType === '현금' ? 'selected' : ''}>현금</option></select></label>
+          <label class="f">카드 끝 4자리<input data-k="cardLast4" inputmode="numeric" maxlength="4" value="${esc(r.cardLast4 || '')}" placeholder="${esc(S.settings.s_card || '7012')}"></label>
           <label class="f wide">품목<input data-k="items" value="${esc(r.items)}"></label>
+          <label class="f">소요예산 세부내역 이름<input data-k="label" value="${esc(r.label)}" placeholder="${esc(autoLabel(r))}"></label>
+          <label class="f">소요예산 비고<input data-k="note" value="${esc(r.note)}" placeholder="예) 임원 실비처리"></label>
         </div>
         <div class="checks">${r.busy ? '' : chkHtml(r)}</div>
         ${r.raw ? `<details class="raw"><summary>읽은 글자 보기</summary><pre>${esc(r.raw)}</pre></details>` : ''}
@@ -795,6 +800,7 @@ function onField(e) {
     const c = classify(r);
     if (c && c !== r.cat) { r.cat = c; r.catBy = ''; box.querySelector('[data-k="cat"]').value = c; }
   }
+  const lb = box.querySelector('[data-k="label"]'); if (lb) lb.placeholder = autoLabel(r);
   if (k === 'merchant') box.querySelector('.title').textContent = `#${r.id} ${r.merchant || r.fileName}`;
   box.querySelector('.checks').innerHTML = chkHtml(r);
   renderSummary();
@@ -828,6 +834,11 @@ function renderSummary() {
 }
 
 /* ================= ② 양식2 ================= */
+function cardLine(r) {
+  // 예) 정책기획팀 법인카드 (7012): 영수증에서 읽은 카드번호 끝 4자리, 없으면 설정값
+  const d = (String(r.cardLast4 || '').match(/\d{4}/) || String(S.settings.s_card || '').match(/(\d{4})(?!.*\d{4})/) || [])[0] || (r.cardLast4 || '').trim();
+  return `${S.settings.s_team ? S.settings.s_team + ' ' : ''}법인카드${d ? ` (${d})` : ''}`;
+}
 function userLine() { const s = S.settings; return [s.s_team, s.s_name, s.s_rank].filter(Boolean).join(' ') || '(설정에서 팀·이름을 넣어 주세요)'; }
 function renderForm2() {
   const rs = S.receipts.filter(r => !r.busy);
@@ -839,7 +850,7 @@ function renderForm2() {
       <table class="f2">
         <colgroup><col style="width:21%"><col style="width:38%"><col style="width:17%"><col style="width:24%"></colgroup>
         <tr><td colspan="4" class="ttl">법인카드 영수증 증빙자료</td></tr>
-        <tr><td class="lb">구 분</td><td contenteditable>${esc(S.settings.s_card || '법인카드')}</td><td class="lb" style="letter-spacing:0">사용일자</td><td contenteditable>${esc(r.date)}</td></tr>
+        <tr><td class="lb">구 분</td><td contenteditable>${esc(cardLine(r))}</td><td class="lb" style="letter-spacing:0">사용일자</td><td contenteditable>${esc(r.date)}</td></tr>
         <tr><td class="lb">사 용 자</td><td colspan="3" contenteditable>${esc(userLine())}</td></tr>
         <tr><td class="lb" style="letter-spacing:0">지출목적</td><td colspan="3" contenteditable>${esc(r.purpose)}</td></tr>
         <tr><td class="lb">사 용 처</td><td colspan="3" contenteditable>${esc(r.merchant)}</td></tr>
@@ -864,20 +875,69 @@ function saveReport() { const o = {}; R_IDS.forEach(id => o[id] = $(id).value); 
 const lines = id => $(id).value.split('\n').map(s => s.trim()).filter(Boolean);
 const shortDate = d => { if (!d) return ''; const x = new Date(d + 'T00:00:00'); return `${x.getMonth() + 1}.${x.getDate()}.`; };
 
+/* ================= 소요예산 표 =================
+   보내주신 결과보고 표기처럼 '- 교통비 213,400원 × 1명 = 213,400원', '- 1일차 업무협의 24,000원 × 1식 = 24,000원'으로 써요.
+   같은 비목 안에서 이름과 금액이 같은 영수증은 '× 2명'처럼 합쳐요. */
+function autoLabel(r) {
+  const hay = `${r.merchant} ${r.merchantType || ''} ${r.items} ${r.purpose}`;
+  if ((r.cat || '').startsWith('202')) {
+    if (/호텔|모텔|숙박|리조트|펜션|게스트|스테이|Hotel|Resort/i.test(hay)) return '숙박';
+    if (/일비/.test(hay)) return '일비';
+    if (KW.food.test(hay) || /식비|식사/.test(hay)) return '식비';
+    return '교통비';
+  }
+  return { '203-01': '사업추진비', '203-02': '관서업무비', '203-03': '업무협의', '201-05': '특근매식비' }[r.cat] || r.purpose || r.merchant || CATS[r.cat]?.semok || '';
+}
+const labelOf = r => (r.label || '').trim() || autoLabel(r);
+function eventStart() {
+  // 결과보고 '일시' 칸의 첫 날짜(예: ’26. 12.6(일))를 행사 시작일로 봐요. 없으면 식비·업무추진비 영수증 중 가장 이른 날.
+  const m = ($('r_when')?.value || '').match(/(?:(\d{2,4})\s*[.년]\s*)?(\d{1,2})\s*[.월]\s*(\d{1,2})/);
+  const ref = S.receipts.map(r => r.date).filter(Boolean).sort();
+  if (m) {
+    let y = m[1] ? +m[1] : +(ref[ref.length - 1] || $('r_date').value || '2026').slice(0, 4); if (y < 100) y += 2000;
+    return `${y}-${pad(m[2])}-${pad(m[3])}`;
+  }
+  return S.receipts.filter(r => r.date && /^(203|201-05)/.test(r.cat || '')).map(r => r.date).sort()[0] || '';
+}
 function budgetDetail(g) {
-  // 비목 안에서 날짜별 일차 번호를 매겨 세부내역 문장을 만들어요.
-  const days = [...new Set(S.receipts.filter(r => r.date).map(r => r.date))].sort();
-  return g.list.map(r => {
-    const di = days.indexOf(r.date);
-    const spanDays = days.length ? (new Date(days[days.length - 1]) - new Date(days[0])) / 864e5 : 0;
-    const what = r.purpose || r.merchant || g.cat?.semok || '';
-    // 며칠짜리 행사(5일 이내)면 'N일차', 아니면 '월.일.' / 목적에 이미 일차나 날짜가 있으면 붙이지 않아요
-    const when = /\d+\s*일차|\d{1,2}\.\s?\d{1,2}\./.test(what) ? ''
-      : days.length > 1 && spanDays <= 4 && di >= 0 ? `${di + 1}일차` : shortDate(r.date);
-    // 식비류는 '식', 여비는 '명', 그 밖에는 '건'으로 세요 (결과보고 예시 표기와 같게)
-    const unit = /^(203|201-05)/.test(r.cat || '') ? '식' : (r.cat || '').startsWith('202') ? '명' : '건';
-    return `- ${when} ${what} ${won(r.amount)}원 × 1${unit} = ${won(r.amount)}원`.replace(/\s+/g, ' ');
+  const start = eventStart(), unitOf = c => /^(203|201-05)/.test(c || '') ? '식' : (c || '').startsWith('202') ? '명' : '건';
+  const rows = [], idx = {};
+  g.list.forEach(r => {
+    let pre = '';
+    if (start && r.date && /^(203|201-05)/.test(r.cat || '') && !/\d+\s*일차/.test(labelOf(r))) {
+      const d = Math.round((new Date(r.date) - new Date(start)) / 864e5);
+      if (d >= 0 && d < 7) pre = `${d + 1}일차 `;
+    }
+    const name = pre + labelOf(r), key = name + '|' + r.amount;
+    if (idx[key] == null) { idx[key] = rows.length; rows.push({ name, amount: Number(r.amount) || 0, n: 0, unit: unitOf(r.cat) }); }
+    rows[idx[key]].n++;
   });
+  return rows.map(x => `- ${x.name} ${won(x.amount)}원 × ${x.n}${x.unit} = ${won(x.amount * x.n)}원`);
+}
+function budgetHtml() {
+  const gs = groups(), total = gs.reduce((s, g) => s + g.total, 0);
+  const byMok = {};
+  gs.forEach(g => { const m = g.cat ? g.cat.mok : '미분류'; (byMok[m] = byMok[m] || []).push(g); });
+  const notes = g => [...new Set(g.list.map(r => (r.note || '').trim()).filter(Boolean))].map(n => `<div style="font-size:9pt">*${esc(n.replace(/^\*/, ''))}</div>`).join('');
+  const rows = Object.entries(byMok).map(([mok, arr]) => arr.map((g, i) =>
+    `<tr>${i === 0 ? `<td rowspan="${arr.length}">${esc(mok)}</td>` : ''}<td>${g.cat ? esc(g.cat.semok) : '-'}</td><td class="l">${budgetDetail(g).map(esc).join('<br>')}</td><td class="r">${won(g.total)}원${notes(g)}</td></tr>`).join('')).join('');
+  const kh = S.settings.s_kwanhang || '관)청년재단(1000) 항)○○(000)';
+  const codes = gs.filter(g => g.cat).map(g => `<div>- ${esc(kh)} 목)${esc(g.cat.mok)}(${g.cat.mokCode}) 세목)${esc(g.cat.semok)}(${g.cat.semokCode})</div>`).join('');
+  return `<h3>□ 소요예산 금${toKoreanAmount(total)}원정 (금${won(total)}원)</h3>
+    ${gs.length ? `<table class="budget"><colgroup><col style="width:14%"><col style="width:14%"><col style="width:52%"><col style="width:20%"></colgroup>
+      <tr><th>목</th><th>세 목</th><th>세부내역</th><th>금 액</th></tr>${rows}
+      <tr><th colspan="3">총 계</th><td class="r"><b>${won(total)}원</b></td></tr></table>
+      <div class="codes" contenteditable>${codes}</div>` : '<p class="hint">영수증을 올리면 소요예산이 자동으로 채워져요.</p>'}`;
+}
+async function copyBudget() {
+  renderExpList();
+  const el = $('budgetBlock'); if (!el) return;
+  const html = `<meta charset="utf-8">${el.innerHTML.replace(/<table class="budget"/, '<table border="1" style="border-collapse:collapse"')}`;
+  try {
+    if (window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([el.innerText], { type: 'text/plain' }) })]);
+    else await navigator.clipboard.writeText(el.innerText);
+    $('copyHint').textContent = '복사했어요. 한글에서 붙여 넣기(Ctrl+V) 하세요.';
+  } catch (e) { $('copyHint').textContent = '복사하지 못했어요. 표를 마우스로 선택해서 복사해 주세요.'; }
 }
 
 function renderReport() {
@@ -920,14 +980,6 @@ function renderReport() {
   const resultHtml = lines('r_result').map(l => l.startsWith('#') ? `<div class="o" style="font-weight:700">${circled[ci++] || '-'} ${esc(l.replace(/^#\s*/, ''))}</div>`
     : l.startsWith('※') ? `<div class="k">${esc(l)}</div>` : `<div class="d">ㅇ ${esc(l.replace(/^[-ㅇo]\s*/, ''))}</div>`).join('');
 
-  // 소요예산 표: 목 단위로 묶고 세목별로 한 줄
-  const byMok = {};
-  gs.forEach(g => { const m = g.cat ? g.cat.mok : '미분류'; (byMok[m] = byMok[m] || []).push(g); });
-  const budgetRows = Object.entries(byMok).map(([mok, arr]) => arr.map((g, i) =>
-    `<tr>${i === 0 ? `<td rowspan="${arr.length}">${esc(mok)}</td>` : ''}<td>${g.cat ? esc(g.cat.semok) : '-'}</td><td class="l">${budgetDetail(g).map(esc).join('<br>')}</td><td class="r">${won(g.total)}원</td></tr>`).join('')).join('');
-  const kh = S.settings.s_kwanhang || '관)청년재단(1000) 항)○○(000)';
-  const codes = gs.filter(g => g.cat).map(g => `<div>- ${esc(kh)} 목)${esc(g.cat.mok)}(${g.cat.mokCode}) 세목)${esc(g.cat.semok)}(${g.cat.semokCode})</div>`).join('');
-
   const sec = (title, body) => body ? `<h3>□ ${title}</h3>${body}` : '';
   const overview = [
     ['행 사 명', v('r_event')], ['주　　제', v('r_theme')], ['일　　시', v('r_when')], ['장　　소', v('r_where')], ['참석대상', v('r_who')],
@@ -942,11 +994,7 @@ function renderReport() {
     ${sec('세부일정', schedHtml)}
     ${sec('주요 결과', resultHtml)}
     ${sec('향후 추진방향', list('r_next'))}
-    <h3>□ 소요예산 금${toKoreanAmount(total)}원정 (금${won(total)}원)</h3>
-    ${gs.length ? `<table><colgroup><col style="width:14%"><col style="width:14%"><col style="width:52%"><col style="width:20%"></colgroup>
-      <tr><th>목</th><th>세 목</th><th>세부내역</th><th>금 액</th></tr>${budgetRows}
-      <tr><th colspan="3">총 계</th><td class="r"><b>${won(total)}원</b></td></tr></table>
-      <div class="codes" contenteditable>${codes}</div>` : '<p class="hint">영수증을 올리면 소요예산이 자동으로 채워져요.</p>'}
+    ${budgetHtml()}
   </div>`;
 }
 
@@ -1057,11 +1105,12 @@ async function savePdf(containerId, name) {
 
 /* ================= ④ 업무추진비 집행내역 ================= */
 function renderExpList() {
+  const budgetPage = `<div class="page rp"><div id="budgetBlock">${budgetHtml()}</div></div>`;
   const rs = S.receipts.filter(r => !r.busy && r.cat && r.cat.startsWith('203')).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-  if (!rs.length) { $('expDocs').innerHTML = '<p class="hint">업무추진비로 분류된 영수증이 없어요.</p>'; return; }
+  if (!rs.length) { $('expDocs').innerHTML = budgetPage; return; }
   const card = rs.filter(r => r.payType !== '현금'), cash = rs.filter(r => r.payType === '현금');
   const sum = a => a.reduce((s, r) => s + (Number(r.amount) || 0), 0);
-  $('expDocs').innerHTML = `<div class="page ex">
+  $('expDocs').innerHTML = budgetPage + `<div class="page ex">
     <h2>업무추진비 집행내역</h2>
     <table>
       <colgroup><col style="width:14%"><col style="width:21%"><col style="width:17%"><col style="width:19%"><col style="width:9%"><col style="width:7%"><col style="width:13%"></colgroup>

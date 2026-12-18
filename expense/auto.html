@@ -44,6 +44,15 @@
   .banner.info { background:var(--accent-soft); color:#1e3a8a; }
   .banner.warn { background:var(--warn-bg); color:var(--warn); }
 
+  #planDrop { border:2px dashed #b8c2d6; border-radius:12px; padding:18px 20px; text-align:center; background:#fafbfd; cursor:pointer; transition:.15s; }
+  #planDrop.over { border-color:var(--accent); background:var(--accent-soft); }
+  #planDrop strong { font-size:15px; display:block; margin-bottom:4px; }
+  #planText { white-space:pre-wrap; font-size:11px; background:#f7f8fa; padding:8px; border-radius:6px; max-height:260px; overflow:auto; }
+  #planSources a { font-size:12px; color:var(--accent); }
+  .photos { display:flex; gap:8px; flex-wrap:wrap; margin-top:6px; }
+  .photos .ph { width:150px; font-size:12px; }
+  .photos .ph img { width:150px; height:100px; object-fit:cover; border-radius:6px; display:block; }
+  .photos .ph input { width:100%; font-size:12px; margin-top:3px; }
   #drop { border:2px dashed #b8c2d6; border-radius:12px; padding:34px 20px; text-align:center; background:#fafbfd; cursor:pointer; transition:.15s; }
   #drop.over { border-color:var(--accent); background:var(--accent-soft); }
   #drop strong { font-size:16px; display:block; margin-bottom:6px; }
@@ -98,7 +107,18 @@
 
   /* 결과보고 */
   .rp { font-family:"HY견명조","Batang","바탕","Noto Serif KR",serif; font-size:13pt; line-height:1.75; }
-  .rp .logo { position:absolute; top:12mm; right:17mm; font-family:"Malgun Gothic",sans-serif; font-size:10pt; color:#444; }
+  .rp .logo { position:absolute; top:9mm; right:17mm; }
+  .rp .logo img { height:12mm; display:block; }
+  .rp .o b { font-weight:700; }
+  .rp .lab { display:inline-block; text-indent:0; white-space:nowrap; }
+  .rp .lab span { display:inline-block; width:19mm; text-align:justify; text-align-last:justify; vertical-align:top; }
+  .rp .who2 { padding-left:7mm; }
+  .rp .att { display:flex; align-items:center; gap:4mm; margin:0 0 5mm; font-family:"HY헤드라인M","Malgun Gothic",sans-serif; font-size:14pt; font-weight:700; }
+  .rp .att .tag { background:#1f3b8f; color:#fff; padding:1mm 4mm; font-size:12pt; }
+  .rp .att .ttl { border-bottom:2px solid #1f3b8f; flex:1; padding-bottom:1mm; }
+  .rp .phcap { font-family:"Malgun Gothic",sans-serif; font-size:11pt; font-weight:700; text-align:center; background:#eef2fb; border:1px solid #000; padding:1.5mm; }
+  .rp .phimg { border:1px solid #000; border-top:0; padding:2mm; text-align:center; margin-bottom:5mm; }
+  .rp .phimg img { max-width:100%; max-height:105mm; }
   .rp .titlebox { border-top:2px solid #1f3b8f; border-bottom:2px solid #1f3b8f; background:linear-gradient(#f3f6fd,#e6ecfa); text-align:center; padding:2mm 0; margin-top:6mm; font-family:"HY헤드라인M","Malgun Gothic",sans-serif; font-weight:800; font-size:18pt; line-height:1.4; }
   .rp .dateline { text-align:right; font-size:10.5pt; margin:2mm 0 4mm; font-family:"Malgun Gothic",sans-serif; }
   .rp h3 { font-family:"HY헤드라인M","Malgun Gothic",sans-serif; font-size:14.5pt; margin:5mm 0 1.5mm; font-weight:700; }
@@ -111,6 +131,7 @@
   .rp td.l { text-align:left; }
   .rp td.r { text-align:right; }
   .rp .budget td.l { line-height:1.6; }
+  .rp .budget .nt { margin-top:1mm; }
   .rp .codes { font-family:"Malgun Gothic",sans-serif; font-size:10pt; margin-top:2mm; }
   .rp .ed { white-space:pre-wrap; }
 
@@ -170,6 +191,18 @@
 <!-- ================= ① 영수증 ================= -->
 <section class="tab active" id="tab-receipts">
   <div id="keyBanner" class="banner warn noprint"></div>
+  <div class="card" id="planCard">
+    <h2>업무협의 계획안 올리기 <small>선택 · HWP · HWPX · PDF · DOCX · TXT · 사진</small></h2>
+    <div id="planDrop">
+      <strong>계획안 파일을 끌어다 놓거나 클릭해서 고르세요</strong>
+      <span class="hint">추진목적 · 행사개요 · 참석자 · 세부일정을 읽어 ③ 결과보고에 넣어요.</span>
+      <input type="file" id="planFile" accept=".hwp,.hwpx,.pdf,.docx,.txt,image/*" hidden>
+    </div>
+    <label id="webWrap" style="display:none;margin-top:8px;font-size:13px"><input type="checkbox" id="planWeb" checked> 계획안에 없는 내용(추진목적 · 주요내용 · 향후 추진방향 등)은 Claude가 웹에서 찾아 채우기</label>
+    <div id="planStatus" class="hint" style="margin-top:8px"></div>
+    <div id="planSources"></div>
+    <details id="planTextBox" style="display:none;margin-top:6px"><summary class="hint" style="cursor:pointer">계획안에서 읽은 내용 보기</summary><pre id="planText"></pre></details>
+  </div>
   <div class="card">
     <h2>영수증 사진 올리기 <small>여러 장을 한 번에 올려도 돼요 · JPG/PNG/WEBP</small></h2>
     <div id="drop">
@@ -219,8 +252,15 @@
       <label class="f wide">참석자 명단 (선택 · 한 줄에 "구분, 역할, 성함, 소속")<textarea id="r_people" rows="3" placeholder="청년재단, 정책과제 도출, 홍길동, 정책기획팀 팀장"></textarea></label>
       <label class="f wide">주요내용 (한 줄에 하나씩)<textarea id="r_content" rows="3"></textarea></label>
       <label class="f wide">세부일정 (선택 · 한 줄에 "시간, 장소, 내용, 비고" / 날짜 구분은 "# 1일차(12.6.일) : 제목")<textarea id="r_sched" rows="4"></textarea></label>
-      <label class="f wide">주요 결과 (소제목은 "# 제목", 내용은 한 줄씩, 참고는 "※ 내용")<textarea id="r_result" rows="5"></textarea></label>
-      <label class="f wide">향후 추진방향 (한 줄에 하나씩)<textarea id="r_next" rows="3"></textarea></label>
+      <label class="f wide">주요논의 결과 (소제목은 "# 제목", 내용은 한 줄씩, 참고는 "※ 내용")<textarea id="r_result" rows="5"></textarea></label>
+      <label class="f wide">정책적 시사점 (한 줄에 하나씩)<textarea id="r_implic" rows="3"></textarea></label>
+      <label class="f wide">향후 추진방향 (한 줄에 하나씩 · "(소제목) 내용" 모양이면 소제목을 굵게)<textarea id="r_next" rows="3"></textarea></label>
+      <label class="f wide">영수증 없는 예산 항목 (선택 · 한 줄에 "세목, 내역, 단가, 수량, 비고")<textarea id="r_extra" rows="3" placeholder="일반수용비, 지급수수료(청년), 200000, 7명&#10;국내여비, 일비, 37500, 1명, 임원 실비처리&#10;국내여비, 식비, 50000, 1명, 정책기획팀"></textarea></label>
+      <label class="f wide">붙임 사진 제목<input id="r_att" placeholder="예) 청년지역성장 정책 워크숍 주요 일정"></label>
+      <div class="f wide">붙임 사진 (선택 · 사진 밑 설명을 적어 주세요)
+        <div class="row" style="margin-top:4px"><button class="btn sm" type="button" onclick="$('photoFile').click()">사진 추가</button><input type="file" id="photoFile" accept="image/*" multiple hidden></div>
+        <div class="photos" id="photoList"></div>
+      </div>
     </div>
     <div class="row" style="margin-top:12px">
       <button class="btn" id="draftBtn" onclick="draftReport()">✨ 메모로 초안 쓰기 (Claude)</button>
@@ -389,7 +429,9 @@ const PF = { sample: null, images: false, downloads: null };
 if (window.claude && claude.use) {
   claude.use('sample').then(async s => {
     if (!s) return;
-    try { PF.images = !!(await s.limits()).images; } catch (e) { PF.images = false; }
+    PF.s = s;
+    try { const lim = await s.limits(); PF.images = !!lim.images; PF.web = !!lim.webSearch; } catch (e) { PF.images = false; }
+    if (PF.web) $('webWrap').style.display = 'block';
     if (PF.images) { PF.sample = s; updateKeyBanner(); }
   });
   claude.use('downloads').then(d => { PF.downloads = d; });
@@ -441,6 +483,345 @@ $('file').addEventListener('change', e => { addFiles(e.target.files); e.target.v
 ['dragleave','drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
 drop.addEventListener('drop', e => addFiles(e.dataTransfer.files));
 window.addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])]; if (f.length) addFiles(f); });
+
+/* ================= 업무협의 계획안 읽기 =================
+   HWP·HWPX·DOCX·PDF·TXT에서 글과 표를 읽어 결과보고 칸을 채워요.
+   계획안에 없는 칸은 Claude가 (가능하면 웹 검색으로) 채워요. 참석자 이름 같은 개인 정보는 검색에 쓰지 않아요. */
+const PLAN = { blocks: [], text: '', img: null, name: '' };
+async function readPlanFile(file) {
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  if (/^image\//.test(file.type)) return { blocks: [], img: await loadImage(file) };
+  if (ext === 'txt') return { blocks: (await file.text()).split(/\r?\n/).map(t => ({ t: 'p', text: t })) };
+  const buf = new Uint8Array(await file.arrayBuffer());
+  if (ext === 'hwp') return { blocks: await readHwp(buf) };
+  if (ext === 'hwpx') return { blocks: await readHwpx(buf) };
+  if (ext === 'docx') return { blocks: await readDocx(buf) };
+  if (ext === 'pdf') return { blocks: await readPdf(buf) };
+  throw new Error('HWP·HWPX·DOCX·PDF·TXT 파일이나 사진을 올려 주세요.');
+}
+async function readHwp(buf) {
+  if (!window.CFB) await loadScript('https://cdn.jsdelivr.net/npm/cfb@1.2.2/dist/cfb.min.js');
+  if (!window.pako) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js');
+  const cfb = CFB.read(buf, { type: 'array' });
+  const get = n => { const e = CFB.find(cfb, '/' + n) || CFB.find(cfb, n); return e && e.content ? new Uint8Array(e.content) : null; };
+  const hdr = get('FileHeader'); if (!hdr) throw new Error('한글(HWP) 파일이 아니에요.');
+  const dv0 = new DataView(hdr.buffer, hdr.byteOffset, hdr.byteLength);
+  if (dv0.getUint32(36, true) & 2) throw new Error('암호가 걸린 한글 파일은 읽을 수 없어요.');
+  const compressed = dv0.getUint32(36, true) & 1;
+  const blocks = [];
+  for (let n = 0; ; n++) {
+    let d = get('BodyText/Section' + n); if (!d) break;
+    if (compressed) d = pako.inflateRaw(d);
+    const dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
+    const stack = []; let i = 0;
+    while (i + 4 <= d.length) {
+      const h = dv.getUint32(i, true); i += 4;
+      const tag = h & 0x3FF, lv = (h >> 10) & 0x3FF; let sz = h >>> 20;
+      if (sz === 0xFFF) { sz = dv.getUint32(i, true); i += 4; }
+      const b = d.subarray(i, i + sz); i += sz;
+      if (tag === 66) { while (stack.length && stack[stack.length - 1].lv > lv) stack.pop(); }           // PARA_HEADER
+      else if (tag === 77 && b.length >= 8) {                                                            // TABLE
+        const bd = new DataView(b.buffer, b.byteOffset, b.byteLength);
+        const tb = { t: 'table', rows: bd.getUint16(4, true), cols: bd.getUint16(6, true), cells: [], lv };
+        if (stack.length) stack[stack.length - 1].nested = true; else blocks.push(tb);
+        stack.push(tb);
+      } else if (tag === 72 && stack.length && stack[stack.length - 1].lv === lv && b.length >= 16) {    // LIST_HEADER = 표의 칸
+        const bd = new DataView(b.buffer, b.byteOffset, b.byteLength), tb = stack[stack.length - 1];
+        tb.cells.push({ c: bd.getUint16(8, true), r: bd.getUint16(10, true), cs: bd.getUint16(12, true) || 1, rs: bd.getUint16(14, true) || 1, text: '' });
+      } else if (tag === 67) {                                                                           // PARA_TEXT
+        const t = hwpText(b); if (!t.trim()) continue;
+        const top = stack[0];   // 표 안의 표는 바깥 표의 칸에 글자만 모아요
+        if (top) { if (top.cells.length) { const c = top.cells[top.cells.length - 1]; c.text += (c.text ? '\n' : '') + t.trim(); } }
+        else blocks.push({ t: 'p', text: t });
+      }
+    }
+  }
+  return blocks;
+}
+function hwpText(b) {
+  let s = '';
+  for (let i = 0; i + 1 < b.length;) {
+    const c = b[i] | (b[i + 1] << 8);
+    if (c < 32) {
+      if ([0, 10, 13, 24, 25, 26, 27, 28, 29, 30, 31].includes(c)) { if (c === 10) s += '\n'; if (c === 30 || c === 31) s += ' '; i += 2; }
+      else { if (c === 9) s += '\t'; i += 16; }
+    } else { s += String.fromCharCode(c); i += 2; }
+  }
+  return s;
+}
+async function readHwpx(buf) {
+  if (!window.JSZip) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+  const zip = await JSZip.loadAsync(buf);
+  const names = Object.keys(zip.files).filter(n => /^Contents\/section\d+\.xml$/i.test(n)).sort((a, b) => parseInt(a.match(/\d+/)) - parseInt(b.match(/\d+/)));
+  const blocks = [];
+  for (const n of names) {
+    const doc = new DOMParser().parseFromString(await zip.file(n).async('string'), 'application/xml');
+    const txt = el => [...el.getElementsByTagNameNS('*', 't')].map(t => t.textContent).join('');
+    const walk = el => {
+      for (const ch of el.children) {
+        const ln = ch.localName;
+        if (ln === 'tbl') {
+          const tb = { t: 'table', cells: [] };
+          [...ch.getElementsByTagNameNS('*', 'tc')].filter(tc => tc.closest('tbl') === ch || tc.parentElement?.parentElement === ch).forEach(tc => {
+            const ad = tc.getElementsByTagNameNS('*', 'cellAddr')[0], sp = tc.getElementsByTagNameNS('*', 'cellSpan')[0];
+            tb.cells.push({ c: +(ad?.getAttribute('colAddr') || 0), r: +(ad?.getAttribute('rowAddr') || 0), cs: +(sp?.getAttribute('colSpan') || 1), rs: +(sp?.getAttribute('rowSpan') || 1),
+              text: [...tc.getElementsByTagNameNS('*', 'p')].map(txt).filter(s => s.trim()).join('\n') });
+          });
+          blocks.push(tb);
+        } else if (ln === 'p') {
+          const own = [...ch.childNodes].filter(x => x.nodeType === 1);
+          const hasTbl = ch.getElementsByTagNameNS('*', 'tbl').length;
+          if (hasTbl) { // 문단 안에 표가 들어 있는 경우: 표 앞 글자 + 표
+            const t = [...ch.getElementsByTagNameNS('*', 't')].filter(t => !t.closest('tbl')).map(t => t.textContent).join('');
+            if (t.trim()) blocks.push({ t: 'p', text: t });
+            own.forEach(walk);
+          } else { const t = txt(ch); if (t.trim()) blocks.push({ t: 'p', text: t }); }
+        } else walk(ch);
+      }
+    };
+    walk(doc.documentElement);
+  }
+  return blocks;
+}
+async function readDocx(buf) {
+  if (!window.JSZip) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+  const zip = await JSZip.loadAsync(buf);
+  const doc = new DOMParser().parseFromString(await zip.file('word/document.xml').async('string'), 'application/xml');
+  const body = doc.getElementsByTagNameNS('*', 'body')[0], blocks = [];
+  const ptxt = p => [...p.getElementsByTagNameNS('*', 't')].map(t => t.textContent).join('');
+  for (const el of body.children) {
+    if (el.localName === 'p') blocks.push({ t: 'p', text: ptxt(el) });
+    else if (el.localName === 'tbl') {
+      const tb = { t: 'table', cells: [] };
+      [...el.children].filter(x => x.localName === 'tr').forEach((tr, r) => {
+        let c = 0;
+        [...tr.children].filter(x => x.localName === 'tc').forEach(tc => {
+          const gs = +(tc.getElementsByTagNameNS('*', 'gridSpan')[0]?.getAttribute('w:val') || 1);
+          const vm = tc.getElementsByTagNameNS('*', 'vMerge')[0];
+          const text = [...tc.children].filter(x => x.localName === 'p').map(ptxt).filter(Boolean).join('\n');
+          if (vm && vm.getAttribute('w:val') !== 'restart') { const up = tb.cells.find(x => x.c === c && x.r + x.rs === r); if (up) up.rs++; }
+          else tb.cells.push({ r, c, cs: gs, rs: 1, text });
+          c += gs;
+        });
+      });
+      blocks.push(tb);
+    }
+  }
+  return blocks;
+}
+async function readPdf(buf) {
+  if (!window.pdfjsLib) {
+    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  }
+  const pdf = await pdfjsLib.getDocument({ data: buf }).promise, blocks = [];
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const tc = await (await pdf.getPage(p)).getTextContent();
+    let line = '', lastY = null;
+    tc.items.forEach(it => {
+      const y = Math.round(it.transform[5]);
+      if (lastY !== null && Math.abs(y - lastY) > 3) { blocks.push({ t: 'p', text: line }); line = ''; }
+      line += (line && !line.endsWith(' ') && it.str && lastY === y ? ' ' : '') + it.str; lastY = y;
+    });
+    if (line) blocks.push({ t: 'p', text: line });
+  }
+  return blocks;
+}
+// 표를 행·열 배열로 펴요. 합친 칸은 아래·옆 칸에도 같은 글자를 넣어요.
+function tableGrid(tb) {
+  const g = [];
+  tb.cells.forEach(c => { for (let r = c.r; r < c.r + c.rs; r++) for (let k = c.c; k < c.c + c.cs; k++) { (g[r] = g[r] || [])[k] = c.text.trim(); } });
+  return g.map(r => r ? [...r].map(x => x || '') : []).filter(r => r.some(Boolean));
+}
+function blocksToText(blocks, noPeople) {
+  // noPeople: 성함·소속 표(참석자 명단)는 빼요. Claude에게 보낼 때 이름이 나가지 않게
+  return blocks.filter(b => !(noPeople && b.t === 'table' && /성함|성명|이름/.test((tableGrid(b)[0] || []).join('')))).map(b => b.t === 'p' ? b.text : tableGrid(b).map(r => '| ' + r.map(x => x.replace(/\n/g, ' ')).join(' | ') + ' |').join('\n')).filter(s => s.trim()).join('\n');
+}
+
+// 계획안 구조(□ 제목, ㅇ (행 사 명) …, 표)를 그대로 읽어 칸을 채워요
+function parsePlan(blocks) {
+  const out = {}; let sec = '', day = '';
+  const push = (k, v) => { v = String(v).trim(); if (v) out[k] = (out[k] ? out[k] + '\n' : '') + v; };
+  const strip = s => s.replace(/^\s*[ㅇ○o•·◦\-–]\s*/, '').trim();
+  const SEC = [[/추진목적|목적|추진배경|배경/, 'purpose'], [/행사개요|개요/, 'overview'], [/세부일정|추진일정|일정/, 'sched'], [/논의결과|주요결과|결과/, 'result'], [/시사점/, 'implic'], [/향후|추진방향|후속/, 'next'], [/소요예산|예산/, 'budget'], [/주요내용|내용/, 'content']];
+  const LAB = [[/^행사명|^명칭|^회의명/, 'r_event'], [/^주제/, 'r_theme'], [/^일시|^기간|^일정/, 'r_when'], [/^장소/, 'r_where'], [/^참석|^대상|^참여/, 'r_who'], [/^주요내용|^내용/, 'content']];
+  let titleDone = false, inContent = false;
+  for (const b of blocks) {
+    if (b.t === 'table') {
+      const g = tableGrid(b); if (!g.length) continue;
+      const head = g[0].join(' ').replace(/\s/g, '');
+      if (!titleDone && g.length === 1 && g[0].length <= 2 && /[가-힣]{4,}/.test(g[0].join(''))) {
+        const ls = g[0].filter(Boolean)[0].split('\n').map(s => s.trim()).filter(Boolean);
+        const suf = ls.length > 1 && /계획|보고|\(안\)|결과/.test(ls[ls.length - 1]) ? ls.pop() : '';
+        out.r_title = ls.join(' '); out.suffix = suf; titleDone = true; continue;
+      }
+      if (/성함|성명|이름/.test(head) && /소속|기관/.test(head)) {
+        const hi = g[0].map(x => x.replace(/\s/g, '')), ni = hi.findIndex(x => /성함|성명|이름/.test(x)), oi = hi.findIndex(x => /소속|기관/.test(x));
+        const ri = hi.findIndex(x => /역할/.test(x));
+        g.slice(1).forEach(r => {
+          const grp = (r[0] || '').replace(/\s*\d+\s*명$/, '').replace(/\n/g, ' ');
+          const role = ri >= 0 && ri + 1 < ni && r[ri + 1] !== r[ri] ? r[ri + 1] : (ni > 1 ? r[ni - 1] : '');
+          const cl = s => (s || '').replace(/\n/g, ' ').replace(/,/g, '·');
+          if (r[ni]) push('r_people', [cl(grp), cl(role === r[0] ? '' : role), cl(r[ni]), cl(r[oi])].join(', '));
+        });
+        continue;
+      }
+      if (/시간/.test(head) && /내용|장소/.test(head)) {
+        if (day) push('r_sched', '# ' + day); day = '';
+        const hi = g[0].map(x => x.replace(/\s/g, '')), f = re => hi.findIndex(x => re.test(x));
+        const ti = f(/시간/), pi = f(/장소/), ci = f(/내용/); let bi = f(/비고/);
+        if (bi < 0) bi = hi.findIndex((x, k) => k > Math.max(ti, pi, ci)); // 비고 제목이 빈 칸인 표
+        g.slice(1).forEach(r => push('r_sched', [r[ti], pi >= 0 ? r[pi] : '', r[ci], bi >= 0 ? r[bi] : ''].map(x => (x || '').replace(/\n/g, ' ').replace(/,/g, '·')).join(', ')));
+        continue;
+      }
+      continue;
+    }
+    const raw = b.text.replace(/\s+$/, ''); const t = raw.trim(); if (!t) continue;
+    if (/^□/.test(t)) {
+      const name = t.replace(/^□\s*/, '').replace(/\s/g, '');
+      sec = (SEC.find(([re]) => re.test(name)) || [, 'other'])[1]; inContent = sec === 'content'; day = '';
+      continue;
+    }
+    if (!titleDone && !sec && /[가-힣]{4,}/.test(t) && !/^</.test(t)) {
+      const m = t.match(/^(.*?)\s*((?:수정\s*)?(?:계획\s*\(?안\)?|계획|결과\s*보고))$/);
+      out.r_title = m && m[1] ? m[1] : t; if (m && m[1]) out.suffix = m[2]; titleDone = true; continue;
+    }
+    if (!sec) continue;
+    if (sec === 'purpose') push('r_purpose', strip(t));
+    else if (sec === 'overview') {
+      const m = t.match(/^[ㅇ○o•·]?\s*\(([^)]+)\)\s*(.*)$/);
+      if (m) {
+        const lab = m[1].replace(/[\s　]/g, ''), key = (LAB.find(([re]) => re.test(lab)) || [, ''])[1];
+        inContent = key === 'content';
+        if (key && key !== 'content') out[key] = m[2].trim(); else if (key === 'content' && m[2].trim()) push('r_content', m[2]);
+      } else if (inContent && /^[-–·]/.test(t)) push('r_content', strip(t));
+      else if (/^[-–]/.test(t) && out.r_who && !inContent) {} // 참석대상 보충 설명은 건너뛰어요
+    } else if (sec === 'content') push('r_content', strip(t));
+    else if (sec === 'sched') { if (/^[ㅇ○o]/.test(t)) day = strip(t); }
+    else if (sec === 'result') push('r_result', /^※/.test(t) ? t : /^[ㅇ○o\-]/.test(t) ? strip(t) : '# ' + t.replace(/^[^가-힣A-Za-z0-9(]+/, ''));
+    else if (sec === 'implic') push('r_implic', strip(t));
+    else if (sec === 'next') push('r_next', strip(t));
+  }
+  return out;
+}
+
+const PLAN_SCHEMA = {
+  type: 'object', additionalProperties: false,
+  required: ['title', 'event', 'theme', 'when', 'where', 'who', 'purpose', 'content', 'next', 'filled_from_web', 'sources'],
+  properties: {
+    title: { type: 'string' }, event: { type: 'string' }, theme: { type: 'string' }, when: { type: 'string' }, where: { type: 'string' }, who: { type: 'string' },
+    purpose: { type: 'array', items: { type: 'string' } }, content: { type: 'array', items: { type: 'string' } }, next: { type: 'array', items: { type: 'string' } },
+    filled_from_web: { type: 'array', items: { type: 'string' } },
+    sources: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['title', 'url'], properties: { title: { type: 'string' }, url: { type: 'string' } } } },
+  },
+};
+const PLAN_KEYS = { title: 'r_title', event: 'r_event', theme: 'r_theme', when: 'r_when', where: 'r_where', who: 'r_who', purpose: 'r_purpose', content: 'r_content', next: 'r_next' };
+const PLAN_LABEL = { r_title: '사업명', r_event: '행사명', r_theme: '주제', r_when: '일시', r_where: '장소', r_who: '참석대상', r_purpose: '추진목적', r_content: '주요내용', r_people: '참석자 명단', r_sched: '세부일정', r_result: '주요논의 결과', r_implic: '정책적 시사점', r_next: '향후 추진방향' };
+
+async function onPlanFile(file) {
+  if (!file) return;
+  const st = $('planStatus'); $('planSources').innerHTML = '';
+  st.textContent = `'${file.name}' 읽는 중…`;
+  let res;
+  try { res = await readPlanFile(file); }
+  catch (e) { st.textContent = '계획안을 읽지 못했어요: ' + (e.message || e); return; }
+  PLAN.blocks = res.blocks; PLAN.img = res.img || null; PLAN.name = file.name; PLAN.text = blocksToText(res.blocks);
+  $('planText').textContent = PLAN.text || '(사진이라 글자는 Claude가 읽어요)'; $('planTextBox').style.display = '';
+  const parsed = parsePlan(PLAN.blocks);
+  const filled = Object.keys(R_IDS.reduce((o, id) => (($(id).value.trim()) && (o[id] = 1), o), {})).filter(id => !['r_suffix', 'r_date'].includes(id));
+  let overwrite = false;
+  if (filled.length) overwrite = await dialog(`결과보고에 이미 적힌 칸이 ${filled.length}개 있어요. 계획안 내용으로 바꿀까요?`, { ok: '모두 바꾸기', cancel: '빈 칸만 채우기' });
+  const set = (id, val) => { if (val && (overwrite || !$(id).value.trim())) { $(id).value = val; return true; } return false; };
+  const got = [];
+  for (const id of ['r_title', 'r_event', 'r_theme', 'r_when', 'r_where', 'r_who', 'r_purpose', 'r_people', 'r_content', 'r_sched', 'r_result', 'r_implic', 'r_next'])
+    if (set(id, parsed[id])) got.push(PLAN_LABEL[id]);
+  if (parsed.suffix && /계획|\(안\)/.test(parsed.suffix)) $('r_suffix').value = '결과보고';
+  if (!$('r_date').value) $('r_date').value = new Date().toISOString().slice(0, 10);
+  saveReport(); renderReport();
+  st.textContent = got.length ? `계획안에서 ${got.join(', ')} 칸을 채웠어요.` : '계획안에서 바로 넣을 수 있는 칸을 찾지 못했어요.';
+  await fillMissingWithClaude(got);
+}
+async function fillMissingWithClaude(got) {
+  const st = $('planStatus');
+  const empty = Object.values(PLAN_KEYS).filter(id => !$(id).value.trim());
+  const canAsk = PF.s || S.settings.s_key;
+  if (!empty.length || !canAsk) {
+    if (empty.length) st.textContent += ` 빈 칸(${empty.map(id => PLAN_LABEL[id]).join(', ')})은 직접 채우거나, Claude를 쓸 수 있을 때 다시 올려 주세요.`;
+    return;
+  }
+  const web = PF.web && $('planWeb').checked;
+  st.textContent += ` 남은 칸(${empty.map(id => PLAN_LABEL[id]).join(', ')})을 Claude가 ${web ? '웹에서 찾아 ' : ''}채우는 중이에요… (1분쯤)`;
+  // 검색으로 나갈 수 있는 정보는 행사 이름·주제·장소·일시·기관 정도로만 줄여요 (참석자 이름 제외)
+  const pub = ['r_title', 'r_event', 'r_theme', 'r_when', 'r_where', 'r_who'].map(id => `${PLAN_LABEL[id]}: ${$(id).value.trim()}`).join('\n');
+  const orgs = [...new Set(lines('r_people').map(l => (l.split(/\s*,\s*/)[3] || '').replace(/\s*(팀장|매니저|센터장|대표|이사장|사무총장|팀원|과장|주무관|연구원)$/, '').trim()).filter(Boolean))].slice(0, 12).join(', ');
+  const body = blocksToText(PLAN.blocks, true);
+  const planBody = body ? `\n[계획안 본문 (참석자 명단 제외)]\n${body.slice(0, 15000)}` : '';
+  const ask = `청년재단(재단법인) 내부 결과보고서의 빈 칸을 채워 주세요. 개조식 공문체로, 문장 끝은 "~ 모색", "~ 발굴", "~ 논의"처럼 명사형으로 써요.
+지금 적힌 내용:
+${pub}
+${orgs ? `관련 기관: ${orgs}\n` : ''}
+비어 있는 칸: ${empty.map(id => PLAN_LABEL[id]).join(', ')}
+규칙:
+- 비어 있는 칸만 채우고, 이미 적힌 칸은 빈 문자열("")이나 빈 배열로 두세요.
+- 추진목적은 2개, 주요내용은 3~4개 항목으로 써요. 향후 추진방향은 "(소제목) 내용" 모양으로 2~4개.
+- ${web ? '계획안 본문을 먼저 보고, 부족한 내용은 웹에서 행사·기관·지역 정책의 공개 자료를 찾아 근거로 쓰고, 참고한 페이지를 sources에 제목과 주소로 넣어요. 웹에서 찾은 내용으로 채운 칸 이름은 filled_from_web에 넣어요.' : '계획안 본문에 있는 내용을 우선 쓰고, 근거가 없으면 일반적인 표현으로 짧게 써요. sources와 filled_from_web은 빈 배열로 두세요.'}
+- 회의에서 실제로 나온 의견·성과·숫자·사람 이름은 지어내지 마세요.${planBody}
+
+다른 말 없이 이 모양의 JSON 하나만 답해 주세요:
+{"title":"","event":"","theme":"","when":"","where":"","who":"","purpose":[""],"content":[""],"next":[""],"filled_from_web":[""],"sources":[{"title":"","url":""}]}`;
+  try {
+    let d;
+    if (PF.s) {
+      const opts = {}; if (web) opts.webSearch = true;
+      if (PLAN.img && PF.images) opts.images = [dataUrlToBlob(PLAN.img)];
+      d = await PF.s.json(ask, opts);
+    } else {
+      const content = [{ type: 'text', text: ask }];
+      if (PLAN.img) content.unshift({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: PLAN.img.split(',')[1] } });
+      d = await askClaudeJSON(content, PLAN_SCHEMA);
+    }
+    const arr = v => Array.isArray(v) ? v.map(String).map(s => s.trim()).filter(Boolean) : [];
+    const put = [];
+    for (const [k, id] of Object.entries(PLAN_KEYS)) {
+      if ($(id).value.trim()) continue;
+      const val = Array.isArray(d[k]) ? arr(d[k]).join('\n') : String(d[k] || '').trim();
+      if (val) { $(id).value = val; put.push(PLAN_LABEL[id]); }
+    }
+    saveReport(); renderReport();
+    const webList = arr(d.filled_from_web);
+    st.textContent = (got.length ? `계획안에서 ${got.join(', ')} 칸을 채웠어요. ` : '') +
+      (put.length ? `Claude가 ${put.join(', ')} 칸을 채웠어요${web ? ' (웹 검색 참고)' : ''}. 사실과 맞는지 꼭 확인해 주세요.` : 'Claude가 더 채울 내용을 찾지 못했어요.');
+    const src = (Array.isArray(d.sources) ? d.sources : []).filter(s => /^https?:\/\//.test(s?.url || ''));
+    const box = $('planSources'); box.innerHTML = '';
+    if (web && (webList.length || src.length)) {
+      const h = document.createElement('div'); h.className = 'hint'; h.textContent = '웹에서 찾아 채운 칸: ' + (webList.join(', ') || put.join(', ')); box.appendChild(h);
+      src.slice(0, 8).forEach(s => { const a = document.createElement('a'); a.href = s.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = '· ' + (s.title || s.url); a.style.display = 'block'; box.appendChild(a); });
+    }
+  } catch (e) {
+    st.textContent += ' — Claude로 채우지 못했어요: ' + (e.code === 'not_granted' ? 'Claude 사용을 허용하지 않았어요' : (e.message || e.code));
+  }
+}
+
+const pd = $('planDrop');
+pd.addEventListener('click', () => $('planFile').click());
+$('planFile').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; onPlanFile(f); });
+['dragenter','dragover'].forEach(t => pd.addEventListener(t, e => { e.preventDefault(); e.stopPropagation(); pd.classList.add('over'); }));
+['dragleave','drop'].forEach(t => pd.addEventListener(t, e => { e.preventDefault(); e.stopPropagation(); pd.classList.remove('over'); }));
+pd.addEventListener('drop', e => onPlanFile(e.dataTransfer.files[0]));
+
+/* 붙임 사진 */
+let PHOTOS = []; try { PHOTOS = JSON.parse(localStorage.getItem('rcpt.photos') || '[]'); } catch (e) {}
+const savePhotos = () => { try { localStorage.setItem('rcpt.photos', JSON.stringify(PHOTOS)); } catch (e) { uiAlert('사진이 많아 브라우저에 다 저장하지 못했어요. 지금 화면에서는 그대로 쓸 수 있어요.'); } };
+function renderPhotos() {
+  $('photoList').innerHTML = PHOTOS.map((p, i) => `<div class="ph"><img src="${p.img}" alt=""><input data-i="${i}" value="${esc(p.cap)}" placeholder="예) 12월 6일 (일) 지역청년 간담회"><button class="btn sm danger" type="button" data-del="${i}">빼기</button></div>`).join('');
+}
+$('photoList').addEventListener('input', e => { const i = e.target.dataset.i; if (i != null) { PHOTOS[i].cap = e.target.value; savePhotos(); renderReport(); } });
+$('photoList').addEventListener('click', e => { const i = e.target.dataset.del; if (i != null) { PHOTOS.splice(+i, 1); savePhotos(); renderPhotos(); renderReport(); } });
+$('photoFile').addEventListener('change', async e => {
+  const fs = [...e.target.files]; e.target.value = '';
+  for (const f of fs) { try { PHOTOS.push({ img: await loadImage(f), cap: '' }); } catch (err) { uiAlert(err.message); } }
+  savePhotos(); renderPhotos(); renderReport();
+});
 
 function loadImage(file) {
   return new Promise((res, rej) => {
@@ -885,7 +1266,7 @@ function renderForm2() {
 }
 
 /* ================= ③ 결과보고 ================= */
-const R_IDS = ['r_title','r_suffix','r_date','r_event','r_theme','r_when','r_where','r_who','r_purpose','r_people','r_content','r_sched','r_result','r_next'];
+const R_IDS = ['r_title','r_suffix','r_date','r_event','r_theme','r_when','r_where','r_who','r_purpose','r_people','r_content','r_sched','r_result','r_implic','r_next','r_extra','r_att'];
 function loadReport() {
   let saved = {}; try { saved = JSON.parse(localStorage.getItem('rcpt.report') || '{}'); } catch (e) {}
   R_IDS.forEach(id => { if (saved[id] != null) $(id).value = saved[id]; });
@@ -920,35 +1301,56 @@ function eventStart() {
   }
   return S.receipts.filter(r => r.date && /^(203|201-05)/.test(r.cat || '')).map(r => r.date).sort()[0] || '';
 }
-function budgetDetail(g) {
+// 영수증 없는 예산 항목: "세목, 내역, 단가, 수량, 비고" (예: 일반수용비, 지급수수료(청년), 200000, 7명)
+function extraItems() {
+  return lines('r_extra').map(l => {
+    const c = l.split(/\s*[,，]\s*/);
+    const key = /^\d{3}-\d{2}$/.test(c[0]) ? c[0] : Object.keys(CATS).find(k => CATS[k].semok.replace(/\s/g, '') === (c[0] || '').replace(/\s/g, ''))
+      || Object.keys(CATS).find(k => CATS[k].mok.replace(/\s/g, '') === (c[0] || '').replace(/\s/g, ''));
+    const price = parseInt(String(c[2] || '').replace(/[^\d]/g, ''), 10) || 0;
+    const qm = String(c[3] || '1').match(/(\d+)\s*(\D*)/) || [, '1', ''];
+    const n = +qm[1] || 1, unit = qm[2].trim() || ((key || '').startsWith('202') ? '명' : '식');
+    return key && price ? { extra: true, cat: key, label: c[1] || '', amount: price * n, price, n, unit, note: c[4] || '', date: '' } : null;
+  }).filter(Boolean);
+}
+function budgetGroups() {
+  const g = {};
+  [...S.receipts.filter(r => !r.busy), ...extraItems()].forEach(r => { const k = r.cat || '미분류'; (g[k] = g[k] || []).push(r); });
+  return Object.keys(g).sort().map(k => ({ key: k, cat: CATS[k], list: g[k].sort((a, b) => (!!a.extra - !!b.extra) || (a.date || '').localeCompare(b.date || '')), total: g[k].reduce((s, r) => s + (Number(r.amount) || 0), 0) }));
+}
+function budgetDetail(list) {
   const start = eventStart(), unitOf = c => /^(203|201-05)/.test(c || '') ? '식' : (c || '').startsWith('202') ? '명' : '건';
   const rows = [], idx = {};
-  g.list.forEach(r => {
+  list.forEach(r => {
     let pre = '';
-    if (start && r.date && /^(203|201-05)/.test(r.cat || '') && !/\d+\s*일차/.test(labelOf(r))) {
+    if (!r.extra && start && r.date && /^(203|201-05)/.test(r.cat || '') && !/\d+\s*일차/.test(labelOf(r))) {
       const d = Math.round((new Date(r.date) - new Date(start)) / 864e5);
       if (d >= 0 && d < 7) pre = `${d + 1}일차 `;
     }
-    const name = pre + labelOf(r), key = name + '|' + r.amount;
-    if (idx[key] == null) { idx[key] = rows.length; rows.push({ name, amount: Number(r.amount) || 0, n: 0, unit: unitOf(r.cat) }); }
-    rows[idx[key]].n++;
+    const name = pre + labelOf(r), price = r.extra ? r.price : Number(r.amount) || 0, unit = r.extra ? r.unit : unitOf(r.cat), key = name + '|' + price + '|' + unit;
+    if (idx[key] == null) { idx[key] = rows.length; rows.push({ name, price, n: 0, unit }); }
+    rows[idx[key]].n += r.extra ? r.n : 1;
   });
-  return rows.map(x => `- ${x.name} ${won(x.amount)}원 × ${x.n}${x.unit} = ${won(x.amount * x.n)}원`);
+  return rows.map(x => `- ${x.name} ${won(x.price)}원 × ${x.n}${x.unit} = ${won(x.price * x.n)}원`);
 }
 function budgetHtml() {
-  const gs = groups(), total = gs.reduce((s, g) => s + g.total, 0);
+  const gs = budgetGroups(), total = gs.reduce((s, g) => s + g.total, 0);
+  // 같은 세목 안에서 비고(*임원 실비처리, *정책기획팀 …)가 다르면 세부내역 칸을 나눠요. 금액 칸은 세목 합계 하나.
+  const sub = g => { const m = new Map(); g.list.forEach(r => { const n = (r.note || '').trim().replace(/^\*/, ''); if (!m.has(n)) m.set(n, []); m.get(n).push(r); }); return [...m.entries()]; };
   const byMok = {};
   gs.forEach(g => { const m = g.cat ? g.cat.mok : '미분류'; (byMok[m] = byMok[m] || []).push(g); });
-  const notes = g => [...new Set(g.list.map(r => (r.note || '').trim()).filter(Boolean))].map(n => `<div style="font-size:9pt">*${esc(n.replace(/^\*/, ''))}</div>`).join('');
-  const rows = Object.entries(byMok).map(([mok, arr]) => arr.map((g, i) =>
-    `<tr>${i === 0 ? `<td rowspan="${arr.length}">${esc(mok)}</td>` : ''}<td>${g.cat ? esc(g.cat.semok) : '-'}</td><td class="l">${budgetDetail(g).map(esc).join('<br>')}</td><td class="r">${won(g.total)}원${notes(g)}</td></tr>`).join('')).join('');
+  const rows = Object.entries(byMok).map(([mok, arr]) => {
+    const mokSpan = arr.reduce((s, g) => s + sub(g).length, 0);
+    return arr.map((g, gi) => sub(g).map(([note, list], si) =>
+      `<tr>${gi === 0 && si === 0 ? `<td rowspan="${mokSpan}">${esc(mok)}</td>` : ''}${si === 0 ? `<td rowspan="${sub(g).length}">${g.cat ? esc(g.cat.semok) : '-'}</td>` : ''}<td class="l">${budgetDetail(list).map(esc).join('<br>')}${note ? `<div class="nt">*${esc(note)}</div>` : ''}</td>${si === 0 ? `<td class="r" rowspan="${sub(g).length}">${won(g.total)}원</td>` : ''}</tr>`).join('')).join('');
+  }).join('');
   const kh = S.settings.s_kwanhang || '관)청년재단(1000) 항)○○(000)';
   const codes = gs.filter(g => g.cat).map(g => `<div>- ${esc(kh)} 목)${esc(g.cat.mok)}(${g.cat.mokCode}) 세목)${esc(g.cat.semok)}(${g.cat.semokCode})</div>`).join('');
   return `<h3>□ 소요예산 금${toKoreanAmount(total)}원정 (금${won(total)}원)</h3>
     ${gs.length ? `<table class="budget"><colgroup><col style="width:14%"><col style="width:14%"><col style="width:52%"><col style="width:20%"></colgroup>
       <tr><th>목</th><th>세 목</th><th>세부내역</th><th>금 액</th></tr>${rows}
       <tr><th colspan="3">총 계</th><td class="r"><b>${won(total)}원</b></td></tr></table>
-      <div class="codes" contenteditable>${codes}</div>` : '<p class="hint">영수증을 올리면 소요예산이 자동으로 채워져요.</p>'}`;
+      <div class="codes">${codes}</div>` : '<p class="hint">영수증을 올리면 소요예산이 자동으로 채워져요.</p>'}`;
 }
 async function copyBudget() {
   renderExpList();
@@ -961,15 +1363,16 @@ async function copyBudget() {
   } catch (e) { $('copyHint').textContent = '복사하지 못했어요. 표를 마우스로 선택해서 복사해 주세요.'; }
 }
 
+const LOGO = 'data:image/jpeg;base64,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';
 function renderReport() {
   const v = id => esc($(id).value.trim());
-  const gs = groups();
-  const total = gs.reduce((s, g) => s + g.total, 0);
   const dd = $('r_date').value ? new Date($('r_date').value + 'T00:00:00') : null;
   const dateline = dd ? `${dd.getFullYear()}.${pad(dd.getMonth() + 1)}.${pad(dd.getDate())}.(${DOW[dd.getDay()]})` : '';
   const list = (id, cls = 'o', mark = 'ㅇ') => lines(id).map(l => `<div class="${cls}">${mark} ${esc(l)}</div>`).join('');
+  // "(소제목) 내용"이면 소제목을 굵게 (향후 추진방향)
+  const boldHead = id => lines(id).map(l => { const m = l.match(/^(\([^)]{1,30}\))\s*(.*)$/); return `<div class="o">ㅇ ${m ? `<b>${esc(m[1])}</b> ${esc(m[2])}` : esc(l)}</div>`; }).join('');
 
-  // 참석자 표
+  // 참석자 표: 같은 구분은 한 칸으로 합쳐요 (예: 청년재단 3명)
   let peopleHtml = '';
   const ppl = lines('r_people').map(l => l.split(/\s*[,，]\s*/));
   if (ppl.length) {
@@ -983,51 +1386,70 @@ function renderReport() {
       }
       i = j + 1;
     }
-    peopleHtml = `<table><colgroup><col style="width:20%"><col style="width:40%"><col style="width:15%"><col style="width:25%"></colgroup>
+    peopleHtml = `<table><colgroup><col style="width:18%"><col style="width:40%"><col style="width:14%"><col style="width:28%"></colgroup>
       <tr><th colspan="2">역할</th><th>성함</th><th>소속</th></tr>${rows.join('')}</table>`;
   }
 
-  // 세부일정
+  // 세부일정: 날짜별 표. 위아래로 같은 장소·비고는 한 칸으로 합쳐요 ('-'는 합치지 않아요)
   let schedHtml = '', buf = [];
-  const flush = () => { if (buf.length) { schedHtml += `<table><colgroup><col style="width:17%"><col style="width:20%"><col style="width:43%"><col style="width:20%"></colgroup><tr><th>시간</th><th>장소</th><th>주요 내용</th><th>비고</th></tr>${buf.join('')}</table>`; buf = []; } };
+  const flush = () => {
+    if (!buf.length) return;
+    const span = (col, i) => { if (!buf[i][col] || buf[i][col] === '-') return 1; let n = 1; while (i + n < buf.length && buf[i + n][col] === buf[i][col]) n++; return n; };
+    const skip = { 1: new Set(), 3: new Set() };
+    const trs = buf.map((c, i) => {
+      const cell = col => { if (skip[col].has(i)) return ''; const n = span(col, i); for (let k = 1; k < n; k++) skip[col].add(i + k); return `<td${n > 1 ? ` rowspan="${n}"` : ''}>${esc(c[col] || (col === 3 ? '-' : ''))}</td>`; };
+      return `<tr><td>${esc(c[0] || '')}</td>${cell(1)}<td>${esc(c[2] || '')}</td>${cell(3)}</tr>`;
+    }).join('');
+    schedHtml += `<table><colgroup><col style="width:17%"><col style="width:22%"><col style="width:41%"><col style="width:20%"></colgroup><tr><th>시간</th><th>장소</th><th>주요 내용</th><th>비고</th></tr>${trs}</table>`;
+    buf = [];
+  };
   lines('r_sched').forEach(l => {
     if (l.startsWith('#')) { flush(); schedHtml += `<div class="o">ㅇ ${esc(l.replace(/^#\s*/, ''))}</div>`; }
-    else { const c = l.split(/\s*[,，]\s*/); buf.push(`<tr><td>${esc(c[0] || '')}</td><td>${esc(c[1] || '')}</td><td>${esc(c[2] || '')}</td><td>${esc(c[3] || '-')}</td></tr>`); }
+    else buf.push(l.split(/\s*[,，]\s*/));
   });
   flush();
 
-  // 주요 결과
+  // 주요논의 결과
   const circled = ['①','②','③','④','⑤','⑥','⑦','⑧','⑨','⑩']; let ci = 0;
-  const resultHtml = lines('r_result').map(l => l.startsWith('#') ? `<div class="o" style="font-weight:700">${circled[ci++] || '-'} ${esc(l.replace(/^#\s*/, ''))}</div>`
-    : l.startsWith('※') ? `<div class="k">${esc(l)}</div>` : `<div class="d">ㅇ ${esc(l.replace(/^[-ㅇo]\s*/, ''))}</div>`).join('');
+  const resultHtml = lines('r_result').map(l => l.startsWith('#') ? `<div class="o" style="font-weight:700;padding-left:2mm;text-indent:0">${circled[ci++] || '-'} ${esc(l.replace(/^#\s*/, ''))}</div>`
+    : l.startsWith('※') ? `<div class="k">${esc(l)}</div>` : `<div class="o">ㅇ ${esc(l.replace(/^[-ㅇo]\s*/, ''))}</div>`).join('');
 
   const sec = (title, body) => body ? `<h3>□ ${title}</h3>${body}` : '';
   const overview = [
     ['행 사 명', v('r_event')], ['주　　제', v('r_theme')], ['일　　시', v('r_when')], ['장　　소', v('r_where')], ['참석대상', v('r_who')],
-  ].filter(x => x[1]).map(x => `<div class="o">ㅇ <b>(${x[0]})</b> ${x[1]}</div>`).join('');
+  ].filter(x => x[1]).map(x => `<div class="o" style="padding-left:31mm;text-indent:-29mm">ㅇ <b class="lab">(<span>${((t) => t.length < 4 ? [...t].join(' ') : t)(x[0].replace(/[\s　]/g, ''))}</span>)</b> ${x[1]}</div>`).join('');
+
+  // 붙임: 사진, 업무추진비 집행내역
+  let n = 0; const att = [];
+  if (PHOTOS.length) att.push(`<div class="page rp"><div class="att"><span class="tag">붙임 ${++n}</span><span class="ttl">${v('r_att') || '주요 사진'}</span></div>
+    ${PHOTOS.map(p => `<div class="phcap">${esc(p.cap || '')}</div><div class="phimg"><img src="${p.img}" alt=""></div>`).join('')}</div>`);
+  const ex = expPageHtml(++n);
+  if (ex) att.push(ex); else n--;
 
   $('reportDocs').innerHTML = `<div class="page rp" id="reportPage">
-    <div class="logo">청년재단</div>
-    <div class="titlebox" contenteditable>${v('r_title') || '(사업명)'}<br>${v('r_suffix')}</div>
+    <div class="logo"><img src="${LOGO}" alt="청년재단"></div>
+    <div class="titlebox">${v('r_title') || '(사업명)'}<br>${v('r_suffix')}</div>
     <div class="dateline">&lt;${dateline}, 청년재단 ${esc(S.settings.s_team || '')}&gt;</div>
     ${sec('추진목적', list('r_purpose'))}
     ${sec('행사개요', overview + peopleHtml + (lines('r_content').length ? `<div class="o">ㅇ <b>(주요내용)</b></div>${list('r_content', 'd', '-')}` : ''))}
     ${sec('세부일정', schedHtml)}
-    ${sec('주요 결과', resultHtml)}
-    ${sec('향후 추진방향', list('r_next'))}
+    ${sec('주요논의 결과', resultHtml)}
+    ${sec('정책적 시사점', list('r_implic'))}
+    ${sec('향후 추진방향', boldHead('r_next'))}
     ${budgetHtml()}
-  </div>`;
+  </div>${att.join('')}`;
 }
 
 const DRAFT_SCHEMA = {
   type: 'object', additionalProperties: false,
-  required: ['title','event','theme','purpose','content','result','next'],
+  required: ['title','event','theme','purpose','content','result','implic','next'],
   properties: {
     title: { type: 'string' }, event: { type: 'string' }, theme: { type: 'string' },
     purpose: { type: 'array', items: { type: 'string' } },
     content: { type: 'array', items: { type: 'string' } },
     result: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['heading','points'],
       properties: { heading: { type: 'string' }, points: { type: 'array', items: { type: 'string' } } } } },
+    implic: { type: 'array', items: { type: 'string' } },
     next: { type: 'array', items: { type: 'string' } },
   },
 };
@@ -1041,7 +1463,7 @@ async function draftReport() {
     const spend = S.receipts.map(r => `${r.date} ${r.merchant} ${won(r.amount)}원 ${r.purpose}`).join('\n');
     const ask = `청년재단 내부 결과보고서 초안을 써 주세요. 개조식 공문체로, 문장은 "~ 모색", "~ 필요", "~ 확인"처럼 명사형으로 끝내요.
 메모에 없는 사실(숫자, 이름, 성과)은 지어내지 말고, 모르는 칸은 빈 문자열이나 빈 배열로 두세요.
-result는 소제목(heading)마다 2~3개의 요점(points)으로 정리해요.
+result는 소제목(heading)마다 2~3개의 요점(points)으로 정리해요. implic(정책적 시사점)은 3~4개, next(향후 추진방향)는 "(소제목) 내용" 모양으로 써요.
 
 [메모]
 ${memo}
@@ -1052,14 +1474,15 @@ ${cur}
 [지출 내역]
 ${spend}`;
     const d = PF.sample
-      ? await PF.sample.json(ask + '\n\n다른 말 없이 이 모양의 JSON 하나만 답해 주세요:\n{"title":"","event":"","theme":"","purpose":[""],"content":[""],"result":[{"heading":"","points":[""]}],"next":[""]}')
+      ? await PF.sample.json(ask + '\n\n다른 말 없이 이 모양의 JSON 하나만 답해 주세요:\n{"title":"","event":"","theme":"","purpose":[""],"content":[""],"result":[{"heading":"","points":[""]}],"implic":[""],"next":[""]}')
       : await askClaudeJSON([{ type: 'text', text: ask }], DRAFT_SCHEMA);
     const arr = v => Array.isArray(v) ? v.map(String) : [];
-    const LABEL = { r_title: '사업명', r_event: '행사명', r_theme: '주제', r_purpose: '추진목적', r_content: '주요내용', r_result: '주요 결과', r_next: '향후 추진방향' };
+    const LABEL = { r_title: '사업명', r_event: '행사명', r_theme: '주제', r_purpose: '추진목적', r_content: '주요내용', r_result: '주요논의 결과', r_implic: '정책적 시사점', r_next: '향후 추진방향' };
     const setIf = async (id, val) => { if (val && (!$(id).value.trim() || await uiConfirm(`'${LABEL[id]}' 칸에 이미 적힌 내용이 있어요. 초안으로 바꿀까요?`))) $(id).value = val; };
     await setIf('r_title', String(d.title || '')); await setIf('r_event', String(d.event || '')); await setIf('r_theme', String(d.theme || ''));
     await setIf('r_purpose', arr(d.purpose).join('\n')); await setIf('r_content', arr(d.content).join('\n'));
     await setIf('r_result', (Array.isArray(d.result) ? d.result : []).map(x => `# ${String(x.heading || '')}\n${arr(x.points).join('\n')}`).join('\n'));
+    await setIf('r_implic', arr(d.implic).join('\n'));
     await setIf('r_next', arr(d.next).join('\n'));
     saveReport(); renderReport();
     $('draftHint').textContent = '초안을 넣었어요. 사실과 다른 곳이 없는지 꼭 확인해 주세요.';
@@ -1125,22 +1548,25 @@ async function savePdf(containerId, name) {
 }
 
 /* ================= ④ 업무추진비 집행내역 ================= */
-function renderExpList() {
-  if ($('khQuick') && document.activeElement !== $('khQuick')) $('khQuick').value = S.settings.s_kwanhang || '';
-  const budgetPage = `<div class="page rp"><div id="budgetBlock">${budgetHtml()}</div></div>`;
+function expPageHtml(attNo) {
   const rs = S.receipts.filter(r => !r.busy && r.cat && r.cat.startsWith('203')).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
-  if (!rs.length) { $('expDocs').innerHTML = budgetPage; return; }
+  if (!rs.length) return '';
   const card = rs.filter(r => r.payType !== '현금'), cash = rs.filter(r => r.payType === '현금');
   const sum = a => a.reduce((s, r) => s + (Number(r.amount) || 0), 0);
-  $('expDocs').innerHTML = budgetPage + `<div class="page ex">
+  return `<div class="page ex">
+    ${attNo ? `<div class="att rp" style="display:flex;align-items:center;gap:4mm;margin:0 0 5mm;font-weight:700"><span class="tag" style="background:#1f3b8f;color:#fff;padding:1mm 4mm;font-size:12pt">붙임 ${attNo}</span></div>` : ''}
     <h2>업무추진비 집행내역</h2>
     <table>
       <colgroup><col style="width:14%"><col style="width:21%"><col style="width:17%"><col style="width:19%"><col style="width:9%"><col style="width:7%"><col style="width:13%"></colgroup>
       <tr><th>사용일자</th><th>집행내역<br>(목적)</th><th>사용처<br>(장소)</th><th>집행<br>대상자</th><th>집행구분</th><th>인원<br>(명)</th><th>집행금액<br>(원)</th></tr>
-      ${rs.map(r => `<tr><td>${esc(r.date)}</td><td contenteditable>${esc(r.purpose)}</td><td contenteditable>${esc(r.merchant)}</td><td contenteditable>${esc(r.partner)}</td><td>${esc(r.payType)}</td><td>${esc(r.people)}</td><td class="r">${won(r.amount)}</td></tr>`).join('')}
+      ${rs.map(r => `<tr><td>${esc(r.date)}</td><td>${esc(r.purpose)}</td><td>${esc(r.merchant)}</td><td>${esc(r.partner)}</td><td>${esc(r.payType)}</td><td>${esc(r.people)}</td><td class="r">${won(r.amount)}</td></tr>`).join('')}
       <tr><th>계</th><td colspan="3" style="text-align:left">· 카드 ${card.length}회<br>· 현금 ${cash.length}회</td><td></td><td></td><td class="r">· 카드 ${won(sum(card))}<br>· 현금 ${won(sum(cash))}</td></tr>
     </table>
   </div>`;
+}
+function renderExpList() {
+  if ($('khQuick') && document.activeElement !== $('khQuick')) $('khQuick').value = S.settings.s_kwanhang || '';
+  $('expDocs').innerHTML = `<div class="page rp"><div id="budgetBlock">${budgetHtml()}</div></div>` + expPageHtml(0);
 }
 
 /* ================= 공통 ================= */
@@ -1224,7 +1650,7 @@ window.addEventListener('beforeunload', e => { if (S.receipts.length) { e.preven
 window.addEventListener('beforeprint', renderAll);
 
 $('ruleTable').innerHTML = '<tr><th>항목</th><th>기준</th></tr>' + RULE_ROWS.map(r => `<tr><td style="white-space:nowrap">${r[0]}</td><td>${r[1]}</td></tr>`).join('');
-loadSettings(); loadReport(); updateKeyBanner(); renderReceipts();
+loadSettings(); loadReport(); renderPhotos(); updateKeyBanner(); renderReceipts();
 SETTING_IDS.forEach(id => $(id).addEventListener('change', () => saveSettings(false)));
 </script>
 </body>

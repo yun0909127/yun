@@ -801,7 +801,9 @@ function budgetDetail(g) {
     // 며칠짜리 행사(5일 이내)면 'N일차', 아니면 '월.일.' / 목적에 이미 일차나 날짜가 있으면 붙이지 않아요
     const when = /\d+\s*일차|\d{1,2}\.\s?\d{1,2}\./.test(what) ? ''
       : days.length > 1 && spanDays <= 4 && di >= 0 ? `${di + 1}일차` : shortDate(r.date);
-    return `- ${when} ${what} ${won(r.amount)}원 × 1식 = ${won(r.amount)}원`.replace(/\s+/g, ' ');
+    // 식비류는 '식', 여비는 '명', 그 밖에는 '건'으로 세요 (결과보고 예시 표기와 같게)
+    const unit = /^(203|201-05)/.test(r.cat || '') ? '식' : (r.cat || '').startsWith('202') ? '명' : '건';
+    return `- ${when} ${what} ${won(r.amount)}원 × 1${unit} = ${won(r.amount)}원`.replace(/\s+/g, ' ');
   });
 }
 

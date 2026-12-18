@@ -74,6 +74,15 @@
   .page { width:210mm; min-height:297mm; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.15); padding:18mm 17mm 16mm; color:#000; position:relative; }
   .page [contenteditable]:hover { outline:1px dashed #9db2e3; }
   .page [contenteditable]:focus { outline:1px solid var(--accent); background:#f8faff; }
+  /* 글씨 크기·줄 간격 도구 */
+  #etb { position:fixed; z-index:50; display:none; align-items:center; gap:4px; background:#1f2937; color:#fff; border-radius:8px; padding:5px 7px; font-size:12px; box-shadow:0 4px 14px rgba(0,0,0,.25); white-space:nowrap; }
+  #etb.show { display:flex; }
+  #etb button { background:#374151; color:#fff; border:0; border-radius:5px; min-width:26px; height:26px; padding:0 7px; cursor:pointer; font-size:12px; }
+  #etb button:hover { background:#4b5563; }
+  #etb .v { min-width:38px; text-align:center; font-variant-numeric:tabular-nums; }
+  #etb .sep { width:1px; height:18px; background:#4b5563; margin:0 3px; }
+  #etb .sm { color:#cbd5e1; }
+  body.capturing #etb { display:none !important; }
 
   /* 양식2 */
   .f2-cap { font-size:11pt; margin:6mm 0 9mm; }
@@ -136,6 +145,16 @@
 </style>
 </head>
 <body>
+<div id="etb" class="noprint" role="toolbar" aria-label="글씨 크기와 줄 간격">
+  <span class="sm">글씨</span><button data-a="fs-" title="글씨 작게">A−</button><span class="v" id="etbFs"></span><button data-a="fs+" title="글씨 크게">A+</button>
+  <span class="sep"></span>
+  <span class="sm">줄 간격</span><button data-a="lh-" title="줄 간격 좁게">−</button><span class="v" id="etbLh"></span><button data-a="lh+" title="줄 간격 넓게">+</button>
+  <span class="sep"></span>
+  <span class="sm">글자 간격</span><button data-a="ls-" title="글자 간격 좁게">−</button><span class="v" id="etbLs"></span><button data-a="ls+" title="글자 간격 넓게">+</button>
+  <span class="sep"></span>
+  <button data-a="b" title="굵게"><b>가</b></button>
+  <button data-a="reset" title="이 칸을 처음 상태로">원래대로</button>
+</div>
 <header>
   <h1>영수증 → 증빙자료·결과보고 자동 작성</h1>
   <nav id="nav">
@@ -1122,6 +1141,76 @@ function renderExpList() {
 }
 
 /* ================= 공통 ================= */
+/* ================= 직접 고친 칸: 글씨 크기·줄 간격·내용 기억 =================
+   문서의 편집 칸을 누르면 위에 도구가 떠요. 글자를 골라서 누르면 고른 글자만, 아니면 칸 전체에 적용돼요.
+   고친 내용과 모양은 저장해 두었다가, 탭을 옮기거나 다시 열어도 그대로 보여줘요
+   (영수증 내용이 바뀌어 원래 칸 내용이 달라지면 새 내용으로 다시 채워요). */
+let EDITS = {}; try { EDITS = JSON.parse(localStorage.getItem('rcpt.edits') || '{}'); } catch (e) {}
+const saveEdits = () => { try { localStorage.setItem('rcpt.edits', JSON.stringify(EDITS)); } catch (e) {} };
+function enhanceEditables(cid) {
+  const root = $(cid); if (!root) return;
+  // 문서의 문장·제목·표 칸을 모두 직접 고칠 수 있게 해요 (사진 칸은 빼요)
+  root.querySelectorAll('.page h3, .page .o, .page .d, .page .k, .page .dateline, .page .titlebox, .page .codes, .page td, .page th, .page .f2-cap').forEach(el => {
+    if (el.closest('[contenteditable]') || el.querySelector('img, [contenteditable]')) return;
+    el.setAttribute('contenteditable', '');
+  });
+  root.querySelectorAll('[contenteditable]').forEach((el, i) => {
+    const key = `${cid}:${i}`, base = el.innerHTML, ed = EDITS[key];
+    el.dataset.ek = key; el._base = base;
+    if (ed && ed.base === base) { if (ed.html != null) el.innerHTML = ed.html; if (ed.style) el.style.cssText = ed.style; }
+    else if (ed) delete EDITS[key];
+  });
+}
+function rememberEdit(el) {
+  const key = el.dataset.ek; if (!key) return;
+  const changed = el.innerHTML !== el._base, st = el.style.cssText;
+  if (!changed && !st) delete EDITS[key]; else EDITS[key] = { base: el._base, html: changed ? el.innerHTML : null, style: st };
+  saveEdits();
+}
+['renderForm2', 'renderReport', 'renderExpList'].forEach((fn, j) => {
+  const orig = window[fn], cid = ['form2Docs', 'reportDocs', 'expDocs'][j];
+  window[fn] = function () { const r = orig.apply(this, arguments); enhanceEditables(cid); return r; };
+});
+let etbEl = null;
+const pxToPt = px => Math.round(px * 0.75 * 2) / 2;
+function etbShow(el) {
+  etbEl = el; const bar = $('etb'); bar.classList.add('show');
+  const cs = getComputedStyle(el), fs = parseFloat(cs.fontSize);
+  $('etbFs').textContent = pxToPt(fs) + 'pt';
+  $('etbLh').textContent = (cs.lineHeight === 'normal' ? 1.5 : parseFloat(cs.lineHeight) / fs).toFixed(1);
+  $('etbLs').textContent = (cs.letterSpacing === 'normal' ? 0 : parseFloat(cs.letterSpacing) / fs * 100).toFixed(0) + '%';
+  const r = el.getBoundingClientRect(), bw = bar.offsetWidth;
+  bar.style.left = Math.max(6, Math.min(innerWidth - bw - 6, r.left)) + 'px';
+  bar.style.top = (r.top > 46 ? r.top - 40 : Math.min(innerHeight - 40, r.bottom + 6)) + 'px';
+}
+document.addEventListener('focusin', e => { const el = e.target.closest?.('.page [contenteditable]'); if (el) etbShow(el); });
+document.addEventListener('focusout', e => setTimeout(() => { if (!document.activeElement?.closest?.('.page [contenteditable]')) $('etb').classList.remove('show'); }, 150));
+document.addEventListener('input', e => { const el = e.target.closest?.('.page [contenteditable]'); if (el) rememberEdit(el); });
+window.addEventListener('scroll', () => { if (etbEl && $('etb').classList.contains('show')) etbShow(etbEl); }, true);
+$('etb').addEventListener('mousedown', e => e.preventDefault()); // 누르는 동안 편집 칸의 커서·선택이 풀리지 않게
+$('etb').addEventListener('click', e => {
+  const a = e.target.closest('button')?.dataset.a, el = etbEl; if (!a || !el) return;
+  const sel = getSelection(), range = sel.rangeCount ? sel.getRangeAt(0) : null;
+  const picked = range && !range.collapsed && el.contains(range.commonAncestorContainer);
+  if (a === 'reset') { el.style.cssText = ''; el.innerHTML = el._base; }
+  else if (a === 'b') document.execCommand('bold');
+  else if (a[0] === 'f' && picked) {
+    // 고른 글자만 크기 바꾸기
+    const startEl = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
+    const cur = pxToPt(parseFloat(getComputedStyle(startEl).fontSize)), nx = Math.max(6, cur + (a === 'fs+' ? 1 : -1));
+    const span = document.createElement('span'); span.style.fontSize = nx + 'pt';
+    span.appendChild(range.extractContents()); range.insertNode(span);
+    span.querySelectorAll('span').forEach(x => { if (x.style.fontSize) x.style.fontSize = ''; });
+    sel.removeAllRanges(); const nr = document.createRange(); nr.selectNodeContents(span); sel.addRange(nr);
+  } else {
+    const cs = getComputedStyle(el), fs = parseFloat(cs.fontSize);
+    if (a[0] === 'f') el.style.fontSize = Math.max(6, pxToPt(fs) + (a === 'fs+' ? 1 : -1)) + 'pt';
+    if (a[0] === 'l' && a[1] === 'h') { const lh = cs.lineHeight === 'normal' ? 1.5 : parseFloat(cs.lineHeight) / fs; el.style.lineHeight = Math.max(0.8, Math.round((lh + (a === 'lh+' ? 0.1 : -0.1)) * 10) / 10); }
+    if (a[0] === 'l' && a[1] === 's') { const ls = cs.letterSpacing === 'normal' ? 0 : parseFloat(cs.letterSpacing) / fs; el.style.letterSpacing = (Math.round((ls + (a === 'ls+' ? 0.01 : -0.01)) * 100) / 100) + 'em'; }
+  }
+  rememberEdit(el); etbShow(el);
+});
+
 function renderAll() {
   const t = document.querySelector('section.tab.active')?.id;
   if (t === 'tab-form2') renderForm2();

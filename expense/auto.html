@@ -297,10 +297,10 @@
   <div class="card">
     <h2>작성자 정보 <small>이 컴퓨터의 브라우저에만 저장돼요</small></h2>
     <div class="grid">
-      <label class="f">팀<input id="s_team" value="정책기획팀" placeholder="정책기획팀"></label>
-      <label class="f">이름<input id="s_name" value="박지윤" placeholder="홍길동"></label>
-      <label class="f">직급<input id="s_rank" value="매니저" placeholder="매니저"></label>
-      <label class="f">법인카드 끝 4자리 (영수증에서 못 읽을 때)<input id="s_card" value="7012" placeholder="7012"></label>
+      <label class="f">팀<input id="s_team" placeholder="예) 정책기획팀"></label>
+      <label class="f">이름<input id="s_name" placeholder="예) 홍길동"></label>
+      <label class="f">직급<input id="s_rank" placeholder="예) 매니저"></label>
+      <label class="f">법인카드 끝 4자리 (영수증에서 못 읽을 때)<input id="s_card" placeholder="예) 1234"></label>
       <label class="f wide">예산과목 (관·항)<input id="s_kwanhang" value="관)청년재단(1000) 항)청년정책허브(101)_ 청년정책공론장" placeholder="관)청년재단(1000) 항)청년정책허브(101)_ 청년정책공론장"></label>
       <label class="f">식비·다과 기본 비목
         <select id="s_foodDefault">
@@ -459,17 +459,17 @@ function saveSettings(show) {
   updateKeyBanner(); renderAll();
 }
 function updateKeyBanner() {
-  const b = $('keyBanner');
+  const b = $('keyBanner'), set = '<a href="#" onclick="go(\'settings\');return false">설정</a>';
   $('sampleNote').style.display = PF.sample ? '' : 'none';
   $('keyField').style.display = PF.sample ? 'none' : '';
-  if (PF.sample) {
-    b.className = 'banner info noprint'; b.style.display = 'block';
-    b.innerHTML = 'Claude가 영수증 사진을 읽어요. 처음 한 번 Claude 사용을 허용할지 물어봐요. 처음이라면 <a href="#" onclick="go(\'settings\');return false">설정</a>에서 팀·이름·법인카드를 먼저 적어 주세요.';
-    return;
-  }
-  if (S.settings.s_key) { b.style.display = 'none'; return; }
-  b.style.display = 'block';
-  b.innerHTML = '지금은 무료 글자인식으로 영수증을 읽어요. 정확도를 높이려면 <a href="#" onclick="go(\'settings\');return false">설정</a>에 Claude API 키를 넣어 주세요. 처음이라면 설정에서 팀·이름·법인카드도 함께 적어 주세요.';
+  // 처음 쓰는 사람: 내 정보부터 (증빙자료의 사용자·구분 칸에 들어가요)
+  const first = !S.settings.s_name ? `<b>처음 쓰시나요?</b> 먼저 ${set}에서 팀 · 이름 · 직급 · 법인카드 끝 4자리를 적어 주세요. 증빙자료의 사용자 · 구분 칸에 들어가요.<br>` : '';
+  let msg = '';
+  if (PF.sample) msg = 'Claude가 영수증 사진을 읽어요. 처음 한 번 Claude 사용을 허용할지 물어봐요.';
+  else if (!S.settings.s_key) msg = `지금은 무료 글자인식으로 영수증을 읽어요. 정확도를 높이려면 ${set}에 Claude API 키를 넣어 주세요.`;
+  if (!first && !msg) { b.style.display = 'none'; return; }
+  b.className = 'banner ' + (first ? 'warn' : 'info') + ' noprint'; b.style.display = 'block';
+  b.innerHTML = first + msg;
 }
 
 /* ================= 탭 ================= */

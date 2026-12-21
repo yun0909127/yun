@@ -164,9 +164,12 @@
     .page [contenteditable] { outline:none !important; background:none !important; }
   }
 </style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Gothic:wght@400;700;800&family=Nanum+Myeongjo:wght@400;700;800&family=Noto+Sans+KR:wght@400;700&family=Noto+Serif+KR:wght@400;700&family=Gowun+Batang:wght@400;700&display=swap">
 </head>
 <body>
 <div id="etb" class="noprint" role="toolbar" aria-label="글씨 크기와 줄 간격">
+  <select id="etbFont" title="글꼴" style="height:26px;border-radius:5px;border:0;background:#374151;color:#fff;font-size:12px;max-width:120px"></select>
+  <span class="sep"></span>
   <span class="sm">글씨</span><button data-a="fs-" title="글씨 작게">A−</button><span class="v" id="etbFs"></span><button data-a="fs+" title="글씨 크게">A+</button>
   <span class="sep"></span>
   <span class="sm">줄 간격</span><button data-a="lh-" title="줄 간격 좁게">−</button><span class="v" id="etbLh"></span><button data-a="lh+" title="줄 간격 넓게">+</button>
@@ -229,6 +232,7 @@
   <div class="card noprint">
     <div class="row">
       <button class="btn primary" onclick="savePdf('form2Docs', '영수증_증빙자료')">PDF로 저장</button>
+      <label class="hint" style="display:inline-flex;align-items:center;gap:6px">문서 글꼴 <select class="docFont" data-cid="form2Docs"></select></label>
       <span class="hint">영수증 한 장마다 [양식2] 한 쪽씩 만들어져요. 문서 안 글자는 클릭해서 바로 고칠 수 있어요.</span>
     </div>
   </div>
@@ -265,6 +269,7 @@
     <div class="row" style="margin-top:12px">
       <button class="btn" id="draftBtn" onclick="draftReport()">✨ 메모로 초안 쓰기 (Claude)</button>
       <button class="btn primary" onclick="savePdf('reportDocs', reportName())">PDF로 저장</button>
+      <label class="hint" style="display:inline-flex;align-items:center;gap:6px">문서 글꼴 <select class="docFont" data-cid="reportDocs"></select></label>
       <button class="btn" onclick="downloadDoc()">한글·워드에서 고칠 파일 받기</button>
       <span class="hint" id="draftHint"></span>
     </div>
@@ -278,6 +283,7 @@
     <div class="row">
       <button class="btn primary" onclick="copyBudget()">소요예산 표 복사</button>
       <button class="btn" onclick="savePdf('expDocs', '소요예산_집행내역')">PDF로 저장</button>
+      <label class="hint" style="display:inline-flex;align-items:center;gap:6px">문서 글꼴 <select class="docFont" data-cid="expDocs"></select></label>
       <label class="f" style="flex:1 1 100%;margin:4px 0">예산과목 (관·항) — 사업마다 바꿔 주세요
         <input id="khQuick" oninput="$('s_kwanhang').value=this.value; saveSettings(false)" placeholder="관)청년재단(1000) 항)청년정책허브(101)_ 청년정책공론장"></label>
       <span class="hint" id="copyHint">올린 영수증을 비목별로 묶어 소요예산 표를 만들어요. 같은 내역·같은 금액은 '× 2명'처럼 합쳐요. 복사해서 한글에 붙여 넣을 수 있어요.<br>세부내역 이름과 비고(*임원 실비처리 등)는 ① 탭의 영수증마다 고칠 수 있어요. 아래쪽은 집행지침 〈붙임〉의 업무추진비 집행내역 표준서식이에요.</span>
@@ -1613,7 +1619,7 @@ function etbShow(el) {
   bar.style.top = (r.top > 46 ? r.top - 40 : Math.min(innerHeight - 40, r.bottom + 6)) + 'px';
 }
 document.addEventListener('focusin', e => { const el = e.target.closest?.('.page [contenteditable]'); if (el) etbShow(el); });
-document.addEventListener('focusout', e => setTimeout(() => { if (!document.activeElement?.closest?.('.page [contenteditable]')) $('etb').classList.remove('show'); }, 150));
+document.addEventListener('focusout', e => setTimeout(() => { const a = document.activeElement; if (!a?.closest?.('.page [contenteditable]') && !a?.closest?.('#etb')) $('etb').classList.remove('show'); }, 150));
 document.addEventListener('input', e => { const el = e.target.closest?.('.page [contenteditable]'); if (el) rememberEdit(el); });
 window.addEventListener('scroll', () => { if (etbEl && $('etb').classList.contains('show')) etbShow(etbEl); }, true);
 $('etb').addEventListener('mousedown', e => e.preventDefault()); // 누르는 동안 편집 칸의 커서·선택이 풀리지 않게
@@ -1638,6 +1644,56 @@ $('etb').addEventListener('click', e => {
     if (a[0] === 'l' && a[1] === 's') { const ls = cs.letterSpacing === 'normal' ? 0 : parseFloat(cs.letterSpacing) / fs; el.style.letterSpacing = (Math.round((ls + (a === 'ls+' ? 0.01 : -0.01)) * 100) / 100) + 'em'; }
   }
   rememberEdit(el); etbShow(el);
+});
+
+/* ================= 글꼴 =================
+   문서 전체 글꼴(②·③·④ 탭 위)과, 편집 도구에서 고른 칸·글자의 글꼴을 바꿔요.
+   한글 전용 글꼴(휴먼명조, HY헤드라인M, 함초롬 등)은 이 컴퓨터에 깔려 있어야 보여요.
+   '(웹)' 글꼴은 어느 컴퓨터에서나 똑같이 보이고 PDF에도 그대로 들어가요. */
+const FONTS = [
+  ['', '양식 기본 글꼴'],
+  ['"Malgun Gothic","맑은 고딕",sans-serif', '맑은 고딕'],
+  ['"Batang","바탕",serif', '바탕'],
+  ['"Gulim","굴림",sans-serif', '굴림'],
+  ['"Dotum","돋움",sans-serif', '돋움'],
+  ['"휴먼명조","HY견명조","Batang",serif', '휴먼명조'],
+  ['"HY헤드라인M","Malgun Gothic",sans-serif', 'HY헤드라인M'],
+  ['"함초롬바탕","HCR Batang","Batang",serif', '함초롬바탕'],
+  ['"함초롬돋움","HCR Dotum","Dotum",sans-serif', '함초롬돋움'],
+  ['"Nanum Gothic",sans-serif', '나눔고딕 (웹)'],
+  ['"Nanum Myeongjo",serif', '나눔명조 (웹)'],
+  ['"Noto Sans KR",sans-serif', '본고딕 (웹)'],
+  ['"Noto Serif KR",serif', '본명조 (웹)'],
+  ['"Gowun Batang",serif', '고운바탕 (웹)'],
+];
+const fontOpts = first => FONTS.map(([v, l], i) => `<option value="${esc(v)}">${i === 0 ? first : esc(l)}</option>`).join('');
+let DOCFONT = {}; try { DOCFONT = JSON.parse(localStorage.getItem('rcpt.fonts') || '{}'); } catch (e) {}
+function applyDocFont() {
+  let st = $('docFontStyle'); if (!st) { st = document.createElement('style'); st.id = 'docFontStyle'; document.head.appendChild(st); }
+  // 문서 안 모든 글자에 적용해요. 편집 도구로 따로 고른 칸·글자(직접 지정한 글꼴)는 그대로 둬요.
+  st.textContent = Object.entries(DOCFONT).filter(([, v]) => v).map(([c, v]) => `#${c} .page, #${c} .page * { font-family:${v}; }`).join('\n');
+}
+document.querySelectorAll('.docFont').forEach(sel => {
+  sel.innerHTML = fontOpts('양식 기본 글꼴'); sel.value = DOCFONT[sel.dataset.cid] || '';
+  sel.addEventListener('change', () => { DOCFONT[sel.dataset.cid] = sel.value; localStorage.setItem('rcpt.fonts', JSON.stringify(DOCFONT)); applyDocFont(); });
+});
+applyDocFont();
+// 편집 도구의 글꼴: 고른 글자가 있으면 그 글자만, 없으면 칸 전체
+$('etbFont').innerHTML = fontOpts('글꼴…');
+let etbRange = null;
+document.addEventListener('selectionchange', () => {
+  const sel = getSelection(); if (!sel.rangeCount || !etbEl) return;
+  const r = sel.getRangeAt(0); if (etbEl.contains(r.commonAncestorContainer)) etbRange = r.cloneRange();
+});
+$('etbFont').addEventListener('mousedown', e => e.stopPropagation()); // 목록은 열려야 해요
+$('etbFont').addEventListener('change', e => {
+  const el = etbEl, v = e.target.value; if (!el) return;
+  if (etbRange && !etbRange.collapsed && el.contains(etbRange.commonAncestorContainer)) {
+    const span = document.createElement('span'); span.style.fontFamily = v || 'inherit';
+    span.appendChild(etbRange.extractContents()); etbRange.insertNode(span);
+    span.querySelectorAll('span').forEach(x => { if (x.style.fontFamily) x.style.fontFamily = ''; });
+  } else el.style.fontFamily = v;
+  rememberEdit(el); e.target.value = ''; etbRange = null; el.focus(); etbShow(el);
 });
 
 function renderAll() {

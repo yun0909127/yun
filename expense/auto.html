@@ -44,6 +44,7 @@
   .banner.info { background:var(--accent-soft); color:#1e3a8a; }
   .banner.warn { background:var(--warn-bg); color:var(--warn); }
 
+  .subWrap select, .subWrap input { width:100%; box-sizing:border-box; }
   #planDrop { border:2px dashed #b8c2d6; border-radius:12px; padding:18px 20px; text-align:center; background:#fafbfd; cursor:pointer; transition:.15s; }
   #planDrop.over { border-color:var(--accent); background:var(--accent-soft); }
   #planDrop strong { font-size:15px; display:block; margin-bottom:4px; }
@@ -357,45 +358,51 @@ const CATS = {
   '301-01': { mok:'지원금', semok:'지원금', mokCode:'301', semokCode:'01' },
   '403-01': { mok:'자산취득비', semok:'자산취득비', mokCode:'403', semokCode:'01' },
 };
-// 세세목: 예산편성 및 집행지침의 세목별 내용(일반수용비 1.사무용품구입비 … 10.수당)을 짧은 이름으로 정리했어요.
-// 목록에 없는 이름은 영수증 칸에 직접 적으면 돼요.
+// 세세목: 예산편성 및 집행지침 〈3. 비목해소〉의 세목별 번호 항목(과목명) 그대로예요.
+// 항목이 하나뿐인 세목(특근매식비, 사업추진비 등)은 나누지 않아요. 목록에 없으면 '직접 입력'.
 const SUBCATS = {
-  '201-01': ['사무용품비', '인쇄비', '홍보비', '소모품비', '도서구입비', '비품수선비', '지급수수료', '사례금', '광고료', '수당'],
-  '201-02': ['공공요금', '우편요금', '통신비', '제세공과금', '보험료'],
-  '201-06': ['위탁교육비', '강사료', '교육보조비'],
-  '201-07': ['장소임차료', '장비임차료', '차량임차료', '창고이용료'],
-  '201-08': ['자기계발비', '건강검진비'],
+  '201-01': ['사무용품구입비', '인쇄 및 유인비', '안내, 홍보물 등 제작비', '소모성 물품구입비', '간행물 등의 구입비', '비품수선비', '각종 수수료 및 사용료', '업무위탁 대가 및 사례금', '공고료 및 광고료', '수당'],
+  '201-02': ['공공요금', '제세'],
+  '201-06': ['위탁교육훈련비', '직무교육(강사료·장소사용료·교재제작비)', '교육보조비'],
+  '201-07': ['임대차계약에 의한 임차료', '장소, 건물 등 일시 임차료', '시설 및 장비(차량포함) 임차료', '창고 이용료'],
   '201-10': ['유류대', '정비료', '소모품비'],
-  '201-16': ['경조사비', '화환'],
-  '202-01': ['교통비', '숙박비', '식비', '일비'],
-  '202-02': ['항공료', '숙박비', '식비', '일비'],
-  '207-01': ['연구용역비', '전산개발비'],
+  '201-15': ['재단 업무 위탁 제비용', '민간 대행·위탁관리 지원비용'],
+  '202-01': ['임직원 관내·외 출장비', '외부인 국내여비', '월정액 여비'],
+  '202-02': ['해외출장여비', '외빈 초청 여비', '해외교육훈련 여비', '해외연찬 여비'],
+  '207-01': ['학술, 연구조사, 기술용역비', '전산개발비'],
+  '208-01': ['대회 입상자 상금 및 장려금', '예산절약 포상금', '직무수행 우수 부서 및 직원 포상금'],
+  '403-01': ['건물·공작물·차량 등 취득비', '기계장치 및 부속시설비', '사무용 집기류 구입비', '내용연수 증가 수선비', '자산취득 부대경비', '정보시스템(HW·SW·NW) 구입비', '자산 이전 운반비'],
 };
 const SUB_KW = [
-  ['201-01', '인쇄비', /인쇄|출력|디앤피|D&P|프린트|복사|제본|명함|기획사/i],
-  ['201-01', '홍보비', /현수막|배너|간판|홍보|포스터|리플릿|리플렛|전단|판촉|기념품|상패|감사패|명패|굿즈/i],
-  ['201-01', '사무용품비', /문구|오피스|알파|모닝글로리|사무용품|용지|토너|잉크|필기/i],
-  ['201-01', '도서구입비', /서점|교보|영풍|알라딘|예스24|yes24|도서|신문|잡지/i],
-  ['201-01', '지급수수료', /수수료|등기|인지|번역|송금|발급/i],
-  ['201-01', '광고료', /광고|공고/i],
-  ['201-01', '사례금', /사례|자문료|원고료/i],
-  ['201-01', '소모품비', /다이소|소모품|생활용품|건전지/i],
-  ['201-02', '우편요금', /우체국|우편|택배/i],
-  ['201-02', '통신비', /통신|KT|SKT|LG\s*U/i],
-  ['201-07', '차량임차료', /렌트|렌터카|rent/i],
-  ['201-07', '장소임차료', /대관|장소|회의실|스페이스|센터/i],
+  ['201-01', '인쇄 및 유인비', /인쇄|출력|디앤피|D&P|프린트|복사|제본|명함|기획사|유인물/i],
+  ['201-01', '안내, 홍보물 등 제작비', /현수막|배너|간판|홍보|포스터|리플릿|리플렛|전단|판촉|기념품|상패|감사패|명패|굿즈/i],
+  ['201-01', '사무용품구입비', /문구|오피스|알파|모닝글로리|사무용품|용지|토너|잉크|필기/i],
+  ['201-01', '간행물 등의 구입비', /서점|교보|영풍|알라딘|예스24|yes24|도서|신문|잡지/i],
+  ['201-01', '각종 수수료 및 사용료', /수수료|등기|인지|번역|송금|발급|사용료/i],
+  ['201-01', '공고료 및 광고료', /광고|공고/i],
+  ['201-01', '업무위탁 대가 및 사례금', /사례|자문료|용역/i],
+  ['201-01', '비품수선비', /수선|수리/i],
+  ['201-01', '소모성 물품구입비', /다이소|소모품|생활용품|건전지/i],
+  ['201-02', '공공요금', /우체국|우편|통신|KT|SKT|LG\s*U|전기|가스|수도/i],
+  ['201-02', '제세', /세금|보험|협회비|부담금/i],
+  ['201-07', '장소, 건물 등 일시 임차료', /대관|장소|회의실|스페이스/i],
+  ['201-07', '시설 및 장비(차량포함) 임차료', /렌트|렌터카|rent|장비/i],
   ['201-10', '유류대', /주유|에너지|칼텍스|S-?OIL|오일뱅크|알뜰주유/i],
   ['201-10', '정비료', /정비|카센터|타이어|세차/i],
-  ['201-16', '화환', /화환|꽃|플라워|조화/i],
 ];
 function autoSub(r) {
-  if (!SUBCATS[r.cat]) return '';
-  if (r.cat.startsWith('202')) { const l = autoLabel(r); return { 숙박: '숙박비', 교통비: r.cat === '202-02' && /항공|에어|Air/i.test(`${r.merchant} ${r.items}`) ? '항공료' : '교통비', 식비: '식비', 일비: '일비' }[l] || ''; }
+  if (!SUBCATS[r.cat] || (r.cat || '').startsWith('202')) return ''; // 여비는 사람마다 달라 추천하지 않아요
   const hay = `${r.merchant} ${r.merchantType || ''} ${r.items} ${r.purpose}`;
   return (SUB_KW.find(([c, , re]) => c === r.cat && re.test(hay)) || [])[1] || '';
 }
 const subOf = r => (r.sub || '').trim() || autoSub(r);
-const subOptions = cat => (SUBCATS[cat] || []).map(x => `<option value="${esc(x)}">`).join('');
+// 세세목 고르기: 목록 + 직접 입력
+function subField(r) {
+  const list = SUBCATS[r.cat] || [], cur = (r.sub || '').trim(), custom = cur && !list.includes(cur), auto = autoSub(r);
+  const opts = [`<option value="">${!r.cat ? '비목을 먼저 골라 주세요' : !list.length ? '— 나누지 않음 —' : auto ? `자동: ${esc(auto)}` : '— 선택 안 함 —'}</option>`]
+    .concat(list.map(x => `<option ${x === cur ? 'selected' : ''}>${esc(x)}</option>`), [`<option value="__custom" ${custom ? 'selected' : ''}>직접 입력…</option>`]).join('');
+  return `<select data-k="subSel">${opts}</select><input data-k="subTxt" value="${custom ? esc(cur) : ''}" placeholder="세세목 이름을 적어 주세요" style="margin-top:4px;${custom ? '' : 'display:none'}">`;
+}
 
 const RULE_ROWS = [
   ['회의비 (203-03)', '1인당 1식 15,000원 한도, 다과비는 그 안에서 1인 5,000원까지'],
@@ -1323,7 +1330,7 @@ function renderReceipts() {
           <label class="f">인원 (명)<input type="number" min="0" data-k="people" value="${esc(r.people)}" placeholder="식비·다과는 필수"></label>
           <label class="f wide">지출목적<input data-k="purpose" value="${esc(r.purpose)}" placeholder="예) 업무협약 다과, 1일차 업무협의 중식"></label>
           <label class="f">비목 ${r.catBy ? '<span class="hint">(' + r.catBy + ' 추천)</span>' : ''}<select data-k="cat">${catOptions(r.cat)}</select></label>
-          <label class="f" title="목록에서 고르거나 직접 적어요">세세목<input data-k="sub" list="sub-${r.id}" value="${esc(r.sub || '')}" placeholder="${esc(autoSub(r) || (SUBCATS[r.cat] ? '예) ' + SUBCATS[r.cat][0] : '이 세목은 나누지 않아도 돼요'))}"><datalist id="sub-${r.id}">${subOptions(r.cat)}</datalist></label>
+          <label class="f">세세목 (과목명)<span class="subWrap" style="display:block">${subField(r)}</span></label>
           <label class="f">상대방 (업무추진비)<input data-k="partner" value="${esc(r.partner)}" placeholder="예) 제주더큰내일센터 홍길동 외 5명"></label>
           <label class="f">결제<select data-k="payType"><option ${r.payType === '카드' ? 'selected' : ''}>카드</option><option ${r.payType === '현금' ? 'selected' : ''}>현금</option></select></label>
           <label class="f">카드 끝 4자리<input data-k="cardLast4" inputmode="numeric" maxlength="4" value="${esc(r.cardLast4 || '')}" placeholder="${esc(S.settings.s_card || '7012')}"></label>
@@ -1349,7 +1356,11 @@ function chkHtml(r) {
 function onField(e) {
   const el = e.target, k = el.dataset.k; if (!k) return;
   const box = el.closest('.rc'), r = S.receipts.find(x => x.id == box.dataset.id); if (!r) return;
-  r[k] = k === 'amount' ? (parseInt(el.value, 10) || 0) : el.value;
+  if (k === 'subSel' || k === 'subTxt') {
+    const txt = box.querySelector('[data-k="subTxt"]');
+    if (k === 'subSel') { txt.style.display = el.value === '__custom' ? '' : 'none'; if (el.value === '__custom') txt.focus(); }
+    r.sub = el.value === '__custom' ? txt.value.trim() : k === 'subTxt' ? el.value.trim() : el.value;
+  } else r[k] = k === 'amount' ? (parseInt(el.value, 10) || 0) : el.value;
   if (k === 'cat') { r.catBy = ''; r.catManual = true; }
   if (k === 'amount') delete r.amountNote;
   if ((k === 'purpose' || k === 'merchant' || k === 'items') && e.type === 'change' && !r.catManual) {
@@ -1357,14 +1368,10 @@ function onField(e) {
     if (c && c !== r.cat) { r.cat = c; r.catBy = ''; box.querySelector('[data-k="cat"]').value = c; }
   }
   const lb = box.querySelector('[data-k="label"]'); if (lb) lb.placeholder = labelOf({ ...r, label: '' });
-  // 세세목: 비목이 바뀌면 고를 수 있는 목록도 바꿔요. 다른 비목의 세세목이 남아 있으면 지워요.
-  const sb = box.querySelector('[data-k="sub"]');
-  if (sb) {
-    if (k === 'cat' || box.querySelector('datalist').dataset.cat !== r.cat) {
-      box.querySelector('datalist').innerHTML = subOptions(r.cat); box.querySelector('datalist').dataset.cat = r.cat;
-      if (r.sub && !(SUBCATS[r.cat] || []).includes(r.sub) && k === 'cat') { r.sub = ''; sb.value = ''; }
-    }
-    sb.placeholder = autoSub(r) || (SUBCATS[r.cat] ? '예) ' + SUBCATS[r.cat][0] : '이 세목은 나누지 않아도 돼요');
+  // 세세목: 비목이 바뀌면 목록을 새로 그려요. 다른 비목의 세세목이 남아 있으면 지워요. 사용처가 바뀌면 '자동' 추천도 바꿔요.
+  if (!k.startsWith('sub')) {
+    if (k === 'cat' && r.sub && !(SUBCATS[r.cat] || []).includes(r.sub)) r.sub = '';
+    const w = box.querySelector('.subWrap'); if (w) w.innerHTML = subField(r);
   }
   if (k === 'merchant') box.querySelector('.title').textContent = `#${r.id} ${r.merchant || r.fileName}`;
   box.querySelector('.checks').innerHTML = chkHtml(r);
@@ -1454,7 +1461,7 @@ function autoLabel(r) {
   return { '203-01': '사업추진비', '203-02': '관서업무비', '203-03': '업무협의', '201-05': '특근매식비' }[r.cat] || r.purpose || r.merchant || CATS[r.cat]?.semok || '';
 }
 // 소요예산 줄 이름: 직접 적은 이름 > 세세목(일반운영비 등) > 자동 이름. 여비는 '교통비·숙박'처럼 보고서 표기를 그대로 써요.
-const labelOf = r => (r.label || '').trim() || (!r.extra && !/^(203|201-05)/.test(r.cat || '') && ((r.sub || '').trim() || (!(r.cat || '').startsWith('202') && autoSub(r)))) || autoLabel(r);
+const labelOf = r => (r.label || '').trim() || (!r.extra && !/^(202|203|201-05)/.test(r.cat || '') && subOf(r)) || autoLabel(r);
 function eventStart() {
   // 결과보고 '일시' 칸의 첫 날짜(예: ’26. 12.6(일))를 행사 시작일로 봐요. 없으면 식비·업무추진비 영수증 중 가장 이른 날.
   const m = ($('r_when')?.value || '').match(/(?:(\d{2,4})\s*[.년]\s*)?(\d{1,2})\s*[.월]\s*(\d{1,2})/);

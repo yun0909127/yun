@@ -211,6 +211,8 @@
     <div id="drop">
       <strong>영수증 사진이나 PDF를 여기에 끌어다 놓거나 클릭해서 고르세요</strong>
       <span class="hint">사용일자 · 사용처 · 금액 · 품목을 읽고, 비목을 분류한 뒤 예산 지침에 맞는지 검토해요.</span>
+      <span class="hint" style="display:block;margin-top:6px">📋 캡처하거나 복사한 이미지는 이 화면에서 <b>Ctrl+V</b>(맥은 ⌘+V)로 바로 붙여 넣을 수 있어요.</span>
+      <button class="btn sm" type="button" id="pasteBtn" style="margin-top:8px">클립보드에서 붙여넣기</button>
       <input type="file" id="file" accept="image/*,.pdf,application/pdf" multiple hidden>
     </div>
   </div>
@@ -262,7 +264,7 @@
       <label class="f wide">영수증 없는 예산 항목 (선택 · 한 줄에 "세목, 내역, 단가, 수량, 비고")<textarea id="r_extra" rows="3" placeholder="일반수용비, 지급수수료(청년), 200000, 7명&#10;국내여비, 일비, 37500, 1명, 임원 실비처리&#10;국내여비, 식비, 50000, 1명, 정책기획팀"></textarea></label>
       <label class="f wide">붙임 사진 제목<input id="r_att" placeholder="예) 청년지역성장 정책 워크숍 주요 일정"></label>
       <div class="f wide">붙임 사진 (선택 · 사진 밑 설명을 적어 주세요)
-        <div class="row" style="margin-top:4px"><button class="btn sm" type="button" onclick="$('photoFile').click()">사진 추가</button><input type="file" id="photoFile" accept="image/*" multiple hidden></div>
+        <div class="row" style="margin-top:4px"><button class="btn sm" type="button" onclick="$('photoFile').click()">사진 추가</button><span class="hint">이 탭에서 Ctrl+V로 사진을 붙여 넣어도 돼요</span><input type="file" id="photoFile" accept="image/*" multiple hidden></div>
         <div class="photos" id="photoList"></div>
       </div>
     </div>
@@ -488,7 +490,50 @@ $('file').addEventListener('change', e => { addFiles(e.target.files); e.target.v
 ['dragenter','dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
 ['dragleave','drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
 drop.addEventListener('drop', e => addFiles(e.dataTransfer.files));
-window.addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])]; if (f.length) addFiles(f); });
+/* 붙여넣기 (Ctrl+V): ① 탭이면 영수증, ③ 탭이면 붙임 사진으로 넣어요.
+   글자 칸에 글자를 붙여 넣을 때는 끼어들지 않아요. */
+function clipFiles(dt) {
+  const out = [], seen = new Set();
+  [...(dt?.items || [])].forEach(it => { if (it.kind === 'file') { const f = it.getAsFile(); if (f && (f.type.startsWith('image/') || isPdf(f))) out.push(f); } });
+  if (!out.length) [...(dt?.files || [])].forEach(f => { if (f.type.startsWith('image/') || isPdf(f)) out.push(f); });
+  // 웹페이지에서 복사한 그림이 data: 주소로만 들어온 경우
+  if (!out.length) {
+    const html = dt?.getData?.('text/html') || '';
+    [...html.matchAll(/<img[^>]+src="(data:image\/[a-z+]+;base64,[^"]+)"/gi)].forEach(m => { if (!seen.has(m[1])) { seen.add(m[1]); out.push(dataUrlToFile(m[1])); } });
+  }
+  let n = 0;
+  return out.map(f => (f.name && f.name !== 'image.png') ? f : new File([f], `붙여넣은 이미지 ${++pasteSeq}.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, { type: f.type || 'image/png' }));
+}
+let pasteSeq = 0;
+function dataUrlToFile(u) {
+  const [h, b] = u.split(','), type = h.match(/data:([^;]+)/)[1], bin = atob(b), a = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+  return new File([a], 'image.png', { type });
+}
+function takePasted(files) {
+  if (!files.length) return false;
+  const tab = document.querySelector('section.tab.active')?.id;
+  if (tab === 'tab-report') { addPhotos(files.filter(f => f.type.startsWith('image/'))); return true; }
+  if (tab !== 'tab-receipts') go('receipts');
+  addFiles(files); return true;
+}
+window.addEventListener('paste', e => {
+  const files = clipFiles(e.clipboardData);
+  if (!files.length) return; // 글자만 붙여 넣으면 그대로 둬요
+  e.preventDefault(); takePasted(files);
+});
+$('pasteBtn').addEventListener('click', async e => {
+  e.stopPropagation();
+  try {
+    const items = await navigator.clipboard.read(), files = [];
+    for (const it of items) for (const t of it.types) if (t.startsWith('image/') || t === 'application/pdf') {
+      const blob = await it.getType(t); files.push(new File([blob], `붙여넣은 이미지 ${++pasteSeq}.${t === 'application/pdf' ? 'pdf' : (t.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, { type: t }));
+    }
+    if (!takePasted(files)) uiAlert('클립보드에 이미지가 없어요. 영수증을 캡처하거나 이미지를 복사한 뒤 다시 눌러 주세요.');
+  } catch (err) {
+    uiAlert('이 브라우저에서는 버튼으로 붙여 넣을 수 없어요. 화면을 한 번 누른 뒤 Ctrl+V(맥은 ⌘+V)를 눌러 주세요.');
+  }
+});
 
 /* ================= 업무협의 계획안 읽기 =================
    HWP·HWPX·DOCX·PDF·TXT에서 글과 표를 읽어 결과보고 칸을 채워요.
@@ -820,11 +865,11 @@ function renderPhotos() {
 }
 $('photoList').addEventListener('input', e => { const i = e.target.dataset.i; if (i != null) { PHOTOS[i].cap = e.target.value; savePhotos(); renderReport(); } });
 $('photoList').addEventListener('click', e => { const i = e.target.dataset.del; if (i != null) { PHOTOS.splice(+i, 1); savePhotos(); renderPhotos(); renderReport(); } });
-$('photoFile').addEventListener('change', async e => {
-  const fs = [...e.target.files]; e.target.value = '';
+async function addPhotos(fs) {
   for (const f of fs) { try { PHOTOS.push({ img: await loadImage(f), cap: '' }); } catch (err) { uiAlert(err.message); } }
   savePhotos(); renderPhotos(); renderReport();
-});
+}
+$('photoFile').addEventListener('change', e => { const fs = [...e.target.files]; e.target.value = ''; addPhotos(fs); });
 
 function loadImage(file) {
   return new Promise((res, rej) => {

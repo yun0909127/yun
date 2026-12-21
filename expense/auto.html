@@ -261,7 +261,7 @@
       <label class="f wide">주요논의 결과 (소제목은 "# 제목", 내용은 한 줄씩, 참고는 "※ 내용")<textarea id="r_result" rows="5"></textarea></label>
       <label class="f wide">정책적 시사점 (한 줄에 하나씩)<textarea id="r_implic" rows="3"></textarea></label>
       <label class="f wide">향후 추진방향 (한 줄에 하나씩 · "(소제목) 내용" 모양이면 소제목을 굵게)<textarea id="r_next" rows="3"></textarea></label>
-      <label class="f wide">영수증 없는 예산 항목 (선택 · 한 줄에 "세목, 내역, 단가, 수량, 비고")<textarea id="r_extra" rows="3" placeholder="일반수용비, 지급수수료(청년), 200000, 7명&#10;국내여비, 일비, 37500, 1명, 임원 실비처리&#10;국내여비, 식비, 50000, 1명, 정책기획팀"></textarea></label>
+      <label class="f wide">영수증 없는 예산 항목 (선택 · 한 줄에 "세목, 내역, 단가, 수량, 비고" · 세세목은 "일반수용비>지급수수료"처럼)<textarea id="r_extra" rows="3" placeholder="일반수용비, 지급수수료(청년), 200000, 7명&#10;국내여비, 일비, 37500, 1명, 임원 실비처리&#10;국내여비, 식비, 50000, 1명, 정책기획팀"></textarea></label>
       <label class="f wide">붙임 사진 제목<input id="r_att" placeholder="예) 청년지역성장 정책 워크숍 주요 일정"></label>
       <div class="f wide">붙임 사진 (선택 · 사진 밑 설명을 적어 주세요)
         <div class="row" style="margin-top:4px"><button class="btn sm" type="button" onclick="$('photoFile').click()">사진 추가</button><span class="hint">이 탭에서 Ctrl+V로 사진을 붙여 넣어도 돼요</span><input type="file" id="photoFile" accept="image/*" multiple hidden></div>
@@ -357,6 +357,46 @@ const CATS = {
   '301-01': { mok:'지원금', semok:'지원금', mokCode:'301', semokCode:'01' },
   '403-01': { mok:'자산취득비', semok:'자산취득비', mokCode:'403', semokCode:'01' },
 };
+// 세세목: 예산편성 및 집행지침의 세목별 내용(일반수용비 1.사무용품구입비 … 10.수당)을 짧은 이름으로 정리했어요.
+// 목록에 없는 이름은 영수증 칸에 직접 적으면 돼요.
+const SUBCATS = {
+  '201-01': ['사무용품비', '인쇄비', '홍보비', '소모품비', '도서구입비', '비품수선비', '지급수수료', '사례금', '광고료', '수당'],
+  '201-02': ['공공요금', '우편요금', '통신비', '제세공과금', '보험료'],
+  '201-06': ['위탁교육비', '강사료', '교육보조비'],
+  '201-07': ['장소임차료', '장비임차료', '차량임차료', '창고이용료'],
+  '201-08': ['자기계발비', '건강검진비'],
+  '201-10': ['유류대', '정비료', '소모품비'],
+  '201-16': ['경조사비', '화환'],
+  '202-01': ['교통비', '숙박비', '식비', '일비'],
+  '202-02': ['항공료', '숙박비', '식비', '일비'],
+  '207-01': ['연구용역비', '전산개발비'],
+};
+const SUB_KW = [
+  ['201-01', '인쇄비', /인쇄|출력|디앤피|D&P|프린트|복사|제본|명함|기획사/i],
+  ['201-01', '홍보비', /현수막|배너|간판|홍보|포스터|리플릿|리플렛|전단|판촉|기념품|상패|감사패|명패|굿즈/i],
+  ['201-01', '사무용품비', /문구|오피스|알파|모닝글로리|사무용품|용지|토너|잉크|필기/i],
+  ['201-01', '도서구입비', /서점|교보|영풍|알라딘|예스24|yes24|도서|신문|잡지/i],
+  ['201-01', '지급수수료', /수수료|등기|인지|번역|송금|발급/i],
+  ['201-01', '광고료', /광고|공고/i],
+  ['201-01', '사례금', /사례|자문료|원고료/i],
+  ['201-01', '소모품비', /다이소|소모품|생활용품|건전지/i],
+  ['201-02', '우편요금', /우체국|우편|택배/i],
+  ['201-02', '통신비', /통신|KT|SKT|LG\s*U/i],
+  ['201-07', '차량임차료', /렌트|렌터카|rent/i],
+  ['201-07', '장소임차료', /대관|장소|회의실|스페이스|센터/i],
+  ['201-10', '유류대', /주유|에너지|칼텍스|S-?OIL|오일뱅크|알뜰주유/i],
+  ['201-10', '정비료', /정비|카센터|타이어|세차/i],
+  ['201-16', '화환', /화환|꽃|플라워|조화/i],
+];
+function autoSub(r) {
+  if (!SUBCATS[r.cat]) return '';
+  if (r.cat.startsWith('202')) { const l = autoLabel(r); return { 숙박: '숙박비', 교통비: r.cat === '202-02' && /항공|에어|Air/i.test(`${r.merchant} ${r.items}`) ? '항공료' : '교통비', 식비: '식비', 일비: '일비' }[l] || ''; }
+  const hay = `${r.merchant} ${r.merchantType || ''} ${r.items} ${r.purpose}`;
+  return (SUB_KW.find(([c, , re]) => c === r.cat && re.test(hay)) || [])[1] || '';
+}
+const subOf = r => (r.sub || '').trim() || autoSub(r);
+const subOptions = cat => (SUBCATS[cat] || []).map(x => `<option value="${esc(x)}">`).join('');
+
 const RULE_ROWS = [
   ['회의비 (203-03)', '1인당 1식 15,000원 한도, 다과비는 그 안에서 1인 5,000원까지'],
   ['사업추진비 (203-01)', '1인당 30,000원 한도 · 이사장·사무총장 협의 또는 사무총장 승인 시 사용'],
@@ -1283,11 +1323,12 @@ function renderReceipts() {
           <label class="f">인원 (명)<input type="number" min="0" data-k="people" value="${esc(r.people)}" placeholder="식비·다과는 필수"></label>
           <label class="f wide">지출목적<input data-k="purpose" value="${esc(r.purpose)}" placeholder="예) 업무협약 다과, 1일차 업무협의 중식"></label>
           <label class="f">비목 ${r.catBy ? '<span class="hint">(' + r.catBy + ' 추천)</span>' : ''}<select data-k="cat">${catOptions(r.cat)}</select></label>
+          <label class="f" title="목록에서 고르거나 직접 적어요">세세목<input data-k="sub" list="sub-${r.id}" value="${esc(r.sub || '')}" placeholder="${esc(autoSub(r) || (SUBCATS[r.cat] ? '예) ' + SUBCATS[r.cat][0] : '이 세목은 나누지 않아도 돼요'))}"><datalist id="sub-${r.id}">${subOptions(r.cat)}</datalist></label>
           <label class="f">상대방 (업무추진비)<input data-k="partner" value="${esc(r.partner)}" placeholder="예) 제주더큰내일센터 홍길동 외 5명"></label>
           <label class="f">결제<select data-k="payType"><option ${r.payType === '카드' ? 'selected' : ''}>카드</option><option ${r.payType === '현금' ? 'selected' : ''}>현금</option></select></label>
           <label class="f">카드 끝 4자리<input data-k="cardLast4" inputmode="numeric" maxlength="4" value="${esc(r.cardLast4 || '')}" placeholder="${esc(S.settings.s_card || '7012')}"></label>
           <label class="f wide">품목<input data-k="items" value="${esc(r.items)}"></label>
-          <label class="f">소요예산 세부내역 이름<input data-k="label" value="${esc(r.label)}" placeholder="${esc(autoLabel(r))}"></label>
+          <label class="f">소요예산 세부내역 이름<input data-k="label" value="${esc(r.label)}" placeholder="${esc(labelOf({ ...r, label: '' }))}"></label>
           <label class="f">소요예산 비고<input data-k="note" value="${esc(r.note)}" placeholder="예) 임원 실비처리"></label>
         </div>
         <div class="checks">${r.busy ? '' : chkHtml(r)}</div>
@@ -1315,7 +1356,16 @@ function onField(e) {
     const c = classify(r);
     if (c && c !== r.cat) { r.cat = c; r.catBy = ''; box.querySelector('[data-k="cat"]').value = c; }
   }
-  const lb = box.querySelector('[data-k="label"]'); if (lb) lb.placeholder = autoLabel(r);
+  const lb = box.querySelector('[data-k="label"]'); if (lb) lb.placeholder = labelOf({ ...r, label: '' });
+  // 세세목: 비목이 바뀌면 고를 수 있는 목록도 바꿔요. 다른 비목의 세세목이 남아 있으면 지워요.
+  const sb = box.querySelector('[data-k="sub"]');
+  if (sb) {
+    if (k === 'cat' || box.querySelector('datalist').dataset.cat !== r.cat) {
+      box.querySelector('datalist').innerHTML = subOptions(r.cat); box.querySelector('datalist').dataset.cat = r.cat;
+      if (r.sub && !(SUBCATS[r.cat] || []).includes(r.sub) && k === 'cat') { r.sub = ''; sb.value = ''; }
+    }
+    sb.placeholder = autoSub(r) || (SUBCATS[r.cat] ? '예) ' + SUBCATS[r.cat][0] : '이 세목은 나누지 않아도 돼요');
+  }
   if (k === 'merchant') box.querySelector('.title').textContent = `#${r.id} ${r.merchant || r.fileName}`;
   box.querySelector('.checks').innerHTML = chkHtml(r);
   renderSummary();
@@ -1369,7 +1419,7 @@ function renderForm2() {
         <tr><td class="lb">사 용 자</td><td colspan="3" contenteditable>${esc(userLine())}</td></tr>
         <tr><td class="lb" style="letter-spacing:0">지출목적</td><td colspan="3" contenteditable>${esc(r.purpose)}</td></tr>
         <tr><td class="lb">사 용 처</td><td colspan="3" contenteditable>${esc(r.merchant)}</td></tr>
-        <tr><td class="lb" style="letter-spacing:0">사용금액</td><td colspan="3" contenteditable>${won(r.amount)}원<span class="sub">* 비목: ${c ? `${c.mok} > ${c.semok}` : '(비목 미선택)'}</span></td></tr>
+        <tr><td class="lb" style="letter-spacing:0">사용금액</td><td colspan="3" contenteditable>${won(r.amount)}원<span class="sub">* 비목: ${c ? `${c.mok} > ${c.semok}${subOf(r) ? ` > ${esc(subOf(r))}` : ''}` : '(비목 미선택)'}</span></td></tr>
         <tr><td colspan="4" class="rh">영 수 증 (영수증 내 세부내역 필수)</td></tr>
         <tr><td colspan="4" class="img"><img src="${r.img}" alt="영수증"></td></tr>
       </table>
@@ -1403,7 +1453,8 @@ function autoLabel(r) {
   }
   return { '203-01': '사업추진비', '203-02': '관서업무비', '203-03': '업무협의', '201-05': '특근매식비' }[r.cat] || r.purpose || r.merchant || CATS[r.cat]?.semok || '';
 }
-const labelOf = r => (r.label || '').trim() || autoLabel(r);
+// 소요예산 줄 이름: 직접 적은 이름 > 세세목(일반운영비 등) > 자동 이름. 여비는 '교통비·숙박'처럼 보고서 표기를 그대로 써요.
+const labelOf = r => (r.label || '').trim() || (!r.extra && !/^(203|201-05)/.test(r.cat || '') && ((r.sub || '').trim() || (!(r.cat || '').startsWith('202') && autoSub(r)))) || autoLabel(r);
 function eventStart() {
   // 결과보고 '일시' 칸의 첫 날짜(예: ’26. 12.6(일))를 행사 시작일로 봐요. 없으면 식비·업무추진비 영수증 중 가장 이른 날.
   const m = ($('r_when')?.value || '').match(/(?:(\d{2,4})\s*[.년]\s*)?(\d{1,2})\s*[.월]\s*(\d{1,2})/);
@@ -1418,12 +1469,13 @@ function eventStart() {
 function extraItems() {
   return lines('r_extra').map(l => {
     const c = l.split(/\s*[,，]\s*/);
+    const [c0, sub = ''] = (c[0] || '').split(/\s*>\s*/); c[0] = c0;
     const key = /^\d{3}-\d{2}$/.test(c[0]) ? c[0] : Object.keys(CATS).find(k => CATS[k].semok.replace(/\s/g, '') === (c[0] || '').replace(/\s/g, ''))
       || Object.keys(CATS).find(k => CATS[k].mok.replace(/\s/g, '') === (c[0] || '').replace(/\s/g, ''));
     const price = parseInt(String(c[2] || '').replace(/[^\d]/g, ''), 10) || 0;
     const qm = String(c[3] || '1').match(/(\d+)\s*(\D*)/) || [, '1', ''];
     const n = +qm[1] || 1, unit = qm[2].trim() || ((key || '').startsWith('202') ? '명' : '식');
-    return key && price ? { extra: true, cat: key, label: c[1] || '', amount: price * n, price, n, unit, note: c[4] || '', date: '' } : null;
+    return key && price ? { extra: true, cat: key, sub, label: c[1] || sub || '', amount: price * n, price, n, unit, note: c[4] || '', date: '' } : null;
   }).filter(Boolean);
 }
 function budgetGroups() {

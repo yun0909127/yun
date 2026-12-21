@@ -207,11 +207,11 @@
     <details id="planTextBox" style="display:none;margin-top:6px"><summary class="hint" style="cursor:pointer">계획안에서 읽은 내용 보기</summary><pre id="planText"></pre></details>
   </div>
   <div class="card">
-    <h2>영수증 사진 올리기 <small>여러 장을 한 번에 올려도 돼요 · JPG/PNG/WEBP</small></h2>
+    <h2>영수증 올리기 <small>여러 장을 한 번에 올려도 돼요 · 사진(JPG/PNG/WEBP) · PDF</small></h2>
     <div id="drop">
-      <strong>영수증 사진을 여기에 끌어다 놓거나 클릭해서 고르세요</strong>
+      <strong>영수증 사진이나 PDF를 여기에 끌어다 놓거나 클릭해서 고르세요</strong>
       <span class="hint">사용일자 · 사용처 · 금액 · 품목을 읽고, 비목을 분류한 뒤 예산 지침에 맞는지 검토해요.</span>
-      <input type="file" id="file" accept="image/*" multiple hidden>
+      <input type="file" id="file" accept="image/*,.pdf,application/pdf" multiple hidden>
     </div>
   </div>
   <div id="rcList"></div>
@@ -377,7 +377,7 @@ const KW = {
   rent: /(대관|대여|렌탈|렌터카|렌트|스터디룸|회의실|스페이스|공유오피스)/i,
   flower: /(꽃|플라워|화환|조화|화원)/i,
   asset: /(노트북|모니터|프린터|복합기|의자|책상|캐비넷|하이마트|전자랜드|애플스토어|삼성전자|LG전자)/i,
-  food: /(카페|커피|스타벅스|이디야|투썸|빽다방|메가|컴포즈|할리스|폴바셋|파리바게|뚜레쥬르|베이커리|제과|빵|떡|다과|쿠키|케이크|식당|음식|김밥|국밥|한식|중식|일식|양식|분식|치킨|피자|버거|고기|갈비|삼겹|횟집|회센터|초밥|돈까스|냉면|칼국수|도시락|편의점|GS25|CU|세븐일레븐|이마트24|마트|이마트|롯데마트|홈플러스|코스트코|정육|반찬|밥|키친|다이닝|레스토랑|비스트로|브런치|쌀국수|아메리카노|라떼|음료|생수|과자)/i,
+  food: /(돼지|흑돼지|국수|해장|족발|곱창|순대|찌개|전골|막국수|보쌈|오리|생선|해물|수산|카페|커피|스타벅스|이디야|투썸|빽다방|메가|컴포즈|할리스|폴바셋|파리바게|뚜레쥬르|베이커리|제과|빵|떡|다과|쿠키|케이크|식당|음식|김밥|국밥|한식|중식|일식|양식|분식|치킨|피자|버거|고기|갈비|삼겹|횟집|회센터|초밥|돈까스|냉면|칼국수|도시락|편의점|GS25|CU|세븐일레븐|이마트24|마트|이마트|롯데마트|홈플러스|코스트코|정육|반찬|밥|키친|다이닝|레스토랑|비스트로|브런치|쌀국수|아메리카노|라떼|음료|생수|과자)/i,
   snack: /(카페|커피|스타벅스|이디야|투썸|빽다방|메가|컴포즈|할리스|폴바셋|파리바게|뚜레쥬르|베이커리|제과|빵|떡|다과|쿠키|케이크|음료|생수|과자|아메리카노|라떼)/i,
   meeting: /(회의|협의|간담|워크숍|교육|세미나|심사|자문회의|운영위)/,
   overtime: /(야근|특근|초과근무|휴일근무|야간근무)/,
@@ -616,10 +616,7 @@ async function readDocx(buf) {
   return blocks;
 }
 async function readPdf(buf) {
-  if (!window.pdfjsLib) {
-    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
-    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-  }
+  await loadPdfJs();
   const pdf = await pdfjsLib.getDocument({ data: buf }).promise, blocks = [];
   for (let p = 1; p <= pdf.numPages; p++) {
     const tc = await (await pdf.getPage(p)).getTextContent();
@@ -849,7 +846,8 @@ function loadImage(file) {
 async function addFiles(fileList) {
   const files = [...fileList]; // 입력창을 비우면 FileList도 비워지므로 먼저 복사해요
   for (const f of files) {
-    if (!f.type.startsWith('image/')) { uiAlert(`${f.name}: 사진 파일(JPG/PNG)만 올릴 수 있어요.`); continue; }
+    if (isPdf(f)) { await addPdf(f); continue; }
+    if (!f.type.startsWith('image/')) { uiAlert(`${f.name}: 사진(JPG/PNG)이나 PDF 파일만 올릴 수 있어요.`); continue; }
     const r = { id: seq++, fileName: f.name, img: '', status: '사진 여는 중', busy: true,
       date: '', time: '', merchant: '', amount: 0, items: '', purpose: '', people: '', partner: '', cat: '', payType: '카드', raw: '', label: '', note: '' };
     S.receipts.push(r); renderReceipts();
@@ -858,8 +856,63 @@ async function addFiles(fileList) {
       renderReceipts();
       await readReceipt(r);
     } catch (e) {
-      r.status = '읽기 실패: ' + e.message; r.err = true;
+      r.status = '읽기 실패: ' + (e?.message || String(e) || '알 수 없는 오류') + ' · 내용을 직접 넣어 주세요'; r.err = true;
     }
+    r.busy = false;
+    if (!r.cat) r.cat = classify(r);
+    renderReceipts();
+  }
+}
+
+/* PDF 영수증: 한 쪽을 영수증 한 장으로 다뤄요.
+   쪽마다 그림으로 바꾸고(흰 여백은 잘라요), PDF 안에 글자 정보가 있으면 함께 꺼내 둬요. */
+const isPdf = f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+async function loadPdfJs() {
+  if (window.pdfjsLib) return;
+  await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+}
+function trimWhite(c) {
+  const g = c.getContext('2d'), { width: w, height: h } = c, d = g.getImageData(0, 0, w, h).data;
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) {
+    const i = (y * w + x) * 4; if (d[i] < 235 || d[i + 1] < 235 || d[i + 2] < 235) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  }
+  if (x1 < 0) return null; // 빈 쪽
+  const pad = 24; x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(w, x1 + pad); y1 = Math.min(h, y1 + pad);
+  const o = document.createElement('canvas'); o.width = x1 - x0; o.height = y1 - y0;
+  const og = o.getContext('2d'); og.fillStyle = '#fff'; og.fillRect(0, 0, o.width, o.height); og.drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
+  return o;
+}
+async function addPdf(f) {
+  let pdf;
+  try { await loadPdfJs(); pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise; }
+  catch (e) { uiAlert(`${f.name}: PDF를 열지 못했어요. ${e.name === 'PasswordException' ? '암호가 걸린 PDF예요.' : (e.message || '')}`); return; }
+  const max = Math.min(pdf.numPages, 30);
+  if (pdf.numPages > 30) uiAlert(`${f.name}: 앞쪽 30쪽만 읽어요.`);
+  for (let n = 1; n <= max; n++) {
+    const r = { id: seq++, fileName: pdf.numPages > 1 ? `${f.name} (${n}쪽)` : f.name, img: '', status: 'PDF 여는 중', busy: true,
+      date: '', time: '', merchant: '', amount: 0, items: '', purpose: '', people: '', partner: '', cat: '', payType: '카드', raw: '', label: '', note: '' };
+    S.receipts.push(r); renderReceipts();
+    try {
+      const page = await pdf.getPage(n), vp0 = page.getViewport({ scale: 1 });
+      const vp = page.getViewport({ scale: Math.min(4, 2000 / Math.max(vp0.width, vp0.height)) });
+      const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      await page.render({ canvasContext: g, viewport: vp }).promise;
+      // 글자 정보: 같은 줄(y)끼리 모아 위에서 아래로
+      const tc = await page.getTextContent(), rows = new Map();
+      tc.items.forEach(it => { if (!it.str.trim()) return; const y = Math.round(it.transform[5] / 3) * 3; (rows.get(y) || rows.set(y, []).get(y)).push([it.transform[4], it.str]); });
+      r.pdfText = [...rows.entries()].sort((a, b) => b[0] - a[0]).map(([, xs]) => xs.sort((a, b) => a[0] - b[0]).map(x => x[1]).join(' ')).join('\n');
+      const t = trimWhite(c);
+      if (!t && !r.pdfText.trim()) { S.receipts.splice(S.receipts.indexOf(r), 1); renderReceipts(); continue; } // 빈 쪽은 건너뛰어요
+      const src = t || c, sc = Math.min(1, 1600 / Math.max(src.width, src.height));
+      const o = document.createElement('canvas'); o.width = Math.round(src.width * sc); o.height = Math.round(src.height * sc);
+      const og = o.getContext('2d'); og.fillStyle = '#fff'; og.fillRect(0, 0, o.width, o.height); og.drawImage(src, 0, 0, o.width, o.height);
+      r.img = o.toDataURL('image/jpeg', 0.9);
+      renderReceipts();
+      await readReceipt(r);
+    } catch (e) { r.status = '읽기 실패: ' + (e?.message || String(e) || '알 수 없는 오류') + ' · 내용을 직접 넣어 주세요'; r.err = true; }
     r.busy = false;
     if (!r.cat) r.cat = classify(r);
     renderReceipts();
@@ -880,6 +933,11 @@ async function readReceipt(r) {
     try { r.status = 'Claude가 읽는 중…'; renderReceipts(); await readWithClaude(r); r.status = 'Claude로 읽음'; return; }
     catch (e) { console.warn(e); r.status = 'Claude 실패 → 무료 글자인식으로 읽는 중…'; renderReceipts(); r.claudeErr = e.message; }
   } else { r.status = '글자인식 중… (처음엔 30초쯤 걸려요)'; renderReceipts(); }
+  // PDF 안에 글자 정보가 있으면 글자인식 없이 그대로 읽어요 (더 정확해요)
+  if (r.pdfText && /\d{1,3}(,\d{3})+|\d{4}[.\-/]\d{1,2}/.test(r.pdfText)) {
+    Object.assign(r, parseReceiptText(r.pdfText));
+    if (r.amount || r.date) { r.status = 'PDF 글자로 읽음 · 내용을 확인해 주세요' + (r.claudeErr ? ` (Claude 오류: ${r.claudeErr})` : ''); r.catBy = ''; return; }
+  }
   await readWithTesseract(r);
   r.status = '무료 글자인식으로 읽음 · 내용을 꼭 확인해 주세요' + (r.claudeErr ? ` (Claude 오류: ${r.claudeErr})` : '');
   r.catBy = '';
@@ -1043,7 +1101,7 @@ function parseReceiptText(text) {
   if (ml) out.merchant = ml.replace(/.*?(상\s*호|가맹점\s*명|매장\s*명)\s*[:：\]]?\s*/, '').replace(/\[.*?\]/g, '')
     .replace(/Merchant\s*Name|Name/gi, '').replace(/[\d()\[\]\s]+$/, '').trim();
   // 자주 쓰는 항공사·교통 브랜드는 영문으로 읽혀도 한글 이름으로 바꿔요
-  const BRANDS = [[/[JQ]in\s*Air|진에어/i, '진에어'], [/Korean\s*Air|대한항공/i, '대한항공'], [/Asiana|아시아나/i, '아시아나항공'],
+  const BRANDS = [[/[JQ]in\s*Air|진에어|진\S{0,4}\s*Air/i, '진에어'], [/Korean\s*Air|대한항공/i, '대한항공'], [/Asiana|아시아나/i, '아시아나항공'],
     [/Jeju\s*Air|제주항공/i, '제주항공'], [/T.?way|티웨이/i, '티웨이항공'], [/Air\s*Busan|에어부산/i, '에어부산'], [/Air\s*Seoul|에어서울/i, '에어서울'],
     [/Eastar|이스타/i, '이스타항공'], [/KORAIL|코레일/i, '코레일'], [/SRT|에스알/, 'SR(SRT)']];
   const brand = BRANDS.find(([re]) => re.test(text));
@@ -1061,7 +1119,7 @@ function parseReceiptText(text) {
   if (cl) { const m = cl.match(/(\d{4})(?!.*\d{4})/); if (m) out.cardLast4 = m[1]; }
   // 품목: '상품명' 머리줄과 '합계' 사이
   const hi = lines.findIndex(l => /(상\s*품\s*명|품\s*명|메\s*뉴)/.test(l));
-  const ti = lines.findIndex((l, i) => i > hi && /(합\s*계|소\s*계|과세|부가세|금\s*액)/.test(l));
+  const ti = lines.findIndex((l, i) => i > hi && /(합\s*계|소\s*계|과세|부가세|공\s*급\s*가|면세|봉사료|할\s*인|금\s*액)/.test(l));
   if (hi >= 0 && ti > hi) {
     // 상품코드·단가만 있는 줄은 앞 상품명 줄에 붙여요
     const it = [];

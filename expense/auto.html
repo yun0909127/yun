@@ -84,6 +84,13 @@
   /* ===== 출력용 A4 문서 ===== */
   .docs { display:flex; flex-direction:column; align-items:center; gap:24px; }
   .page { width:210mm; min-height:297mm; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.15); padding:18mm 17mm 16mm; color:#000; position:relative; }
+  #form2Docs, #reportDocs, #expDocs { position:relative; }
+  .pageSelWrap { display:inline-flex; align-items:center; gap:6px; }
+  .pageSel { width:170px; padding:6px 8px; border:1px solid var(--line); border-radius:6px; font:inherit; font-size:13px; }
+  .pageSel.bad { border-color:#d33; background:#fff5f5; }
+  .pmark { position:absolute; font-size:12px; color:#fff; background:#5b6b8c; padding:2px 7px; border-radius:10px; white-space:nowrap; pointer-events:none; }
+  .pcut { position:absolute; border-top:1px dashed #9aa8c4; pointer-events:none; }
+  body.capturing .pmark, body.capturing .pcut { display:none; }
   .page [contenteditable]:hover { outline:1px dashed #9db2e3; }
   .page [contenteditable]:focus { outline:1px solid var(--accent); background:#f8faff; }
   /* 글씨 크기·줄 간격 도구 */
@@ -238,6 +245,7 @@
   <div class="card noprint">
     <div class="row">
       <button class="btn primary" onclick="savePdf('form2Docs', '영수증_증빙자료')">PDF로 저장</button>
+      <label class="hint pageSelWrap">쪽 <input class="pageSel" data-cid="form2Docs" placeholder="예) 1-3, 5 · 비우면 전체"><span class="pageTotal" data-cid="form2Docs"></span></label>
       <label class="hint" style="display:inline-flex;align-items:center;gap:6px">문서 글꼴 <select class="docFont" data-cid="form2Docs"></select></label>
       <span class="hint">영수증 한 장마다 [양식2] 한 쪽씩 만들어져요. 문서 안 글자는 클릭해서 바로 고칠 수 있어요.</span>
     </div>
@@ -275,6 +283,7 @@
     <div class="row" style="margin-top:12px">
       <button class="btn" id="draftBtn" onclick="draftReport()">✨ 메모로 초안 쓰기 (Claude)</button>
       <button class="btn primary" onclick="savePdf('reportDocs', reportName())">PDF로 저장</button>
+      <label class="hint pageSelWrap">쪽 <input class="pageSel" data-cid="reportDocs" placeholder="예) 1-3, 5 · 비우면 전체"><span class="pageTotal" data-cid="reportDocs"></span></label>
       <label class="hint" style="display:inline-flex;align-items:center;gap:6px">문서 글꼴 <select class="docFont" data-cid="reportDocs"></select></label>
       <button class="btn" onclick="downloadDoc()">한글·워드에서 고칠 파일 받기</button>
       <span class="hint" id="draftHint"></span>
@@ -289,6 +298,7 @@
     <div class="row">
       <button class="btn primary" onclick="copyBudget()">소요예산 표 복사</button>
       <button class="btn" onclick="savePdf('expDocs', '소요예산_집행내역')">PDF로 저장</button>
+      <label class="hint pageSelWrap">쪽 <input class="pageSel" data-cid="expDocs" placeholder="예) 1-3, 5 · 비우면 전체"><span class="pageTotal" data-cid="expDocs"></span></label>
       <label class="hint" style="display:inline-flex;align-items:center;gap:6px">문서 글꼴 <select class="docFont" data-cid="expDocs"></select></label>
       <label class="f" style="flex:1 1 100%;margin:4px 0">예산과목 (관·항) — 사업마다 바꿔 주세요
         <input id="khQuick" oninput="$('s_kwanhang').value=this.value; saveSettings(false)" placeholder="관)청년재단(1000) 항)청년정책허브(101)_ 청년정책공론장"></label>
@@ -1769,10 +1779,60 @@ async function downloadDoc() {
 function loadScript(src) {
   return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error(src + ' 불러오기 실패')); document.head.appendChild(s); });
 }
+/* 쪽 번호: PDF는 문서 한 장(.page)을 A4 높이로 잘라 한 쪽씩 넣어요. 화면 오른쪽 '1쪽' 표시가 PDF 쪽 번호와 같아요. */
+function pageParts(el) { const ph = el.offsetWidth * 297 / 210; return Math.max(1, Math.ceil((el.offsetHeight - 2) / ph)); }
+function updatePageMarks(cid) {
+  const box = $(cid); if (!box) return;
+  const pages = [...box.querySelectorAll(':scope .page')];
+  let n = 0; const marks = [];
+  for (const el of pages) { const parts = pageParts(el), ph = el.offsetWidth * 297 / 210;
+    for (let i = 0; i < parts; i++) marks.push([++n, el.offsetTop + i * ph, el.offsetLeft + el.offsetWidth + 8, i ? el.offsetLeft : -1, el.offsetWidth]); }
+  const sig = marks.map(m => m.join(',')).join(';');
+  document.querySelectorAll(`.pageTotal[data-cid="${cid}"]`).forEach(t => t.textContent = n ? `/ 전체 ${n}쪽` : '');
+  if (box._sig === sig && box.querySelector(':scope > .pmark')) return;
+  box._sig = sig;
+  box.querySelectorAll(':scope > .pmark, :scope > .pcut').forEach(m => m.remove());
+  if (!pages.length || !pages[0].offsetWidth) return;
+  for (const [k, top, left, cutL, w] of marks) {
+    if (cutL >= 0) { const c = document.createElement('div'); c.className = 'pcut'; c.style.cssText = `top:${top}px;left:${cutL}px;width:${w}px`; box.appendChild(c); }
+    const m = document.createElement('span'); m.className = 'pmark'; m.textContent = k + '쪽'; m.style.top = (top + 6) + 'px'; m.style.left = left + 'px'; box.appendChild(m); }
+}
+// "1-3, 5, 7~8" → [1,2,3,5,7,8]. 비우면 null(전체). 잘못 쓰면 오류 문구를 돌려줘요.
+function parsePages(txt, total) {
+  txt = (txt || '').trim(); if (!txt) return null;
+  const set = new Set();
+  for (const part of txt.split(/[,，\s]+/).filter(Boolean)) {
+    const m = part.match(/^(\d+)(?:\s*[-~–]\s*(\d*))?쪽?$/);
+    if (!m) return `'${part}'를 알아보지 못했어요. 예) 1-3, 5`;
+    const a = +m[1], b = m[2] === undefined ? a : (m[2] === '' ? total : +m[2]);
+    if (a < 1 || b < a) return `'${part}' 범위가 잘못됐어요.`;
+    if (a > total) return `${a}쪽은 없어요. 전체 ${total}쪽이에요.`;
+    for (let i = a; i <= Math.min(b, total); i++) set.add(i);
+  }
+  return [...set].sort((x, y) => x - y);
+}
+const pageSelOf = cid => document.querySelector(`.pageSel[data-cid="${cid}"]`);
+function pageSelText(sel) { // [1,2,3,5] → "1-3,5" (파일 이름용)
+  const out = []; for (let i = 0; i < sel.length; i++) { let j = i; while (sel[j + 1] === sel[j] + 1) j++; out.push(j > i ? `${sel[i]}-${sel[j]}` : `${sel[i]}`); i = j; } return out.join(',');
+}
+['form2Docs', 'reportDocs', 'expDocs'].forEach(cid => {
+  let t; const run = () => { clearTimeout(t); t = setTimeout(() => updatePageMarks(cid), 150); };
+  new MutationObserver(muts => { if (muts.every(m => [...m.addedNodes, ...m.removedNodes].every(n => n.classList?.contains('pmark') || n.classList?.contains('pcut')))) return; run(); })
+    .observe($(cid), { childList: true, subtree: true, characterData: true });
+  new ResizeObserver(run).observe($(cid));
+  pageSelOf(cid)?.addEventListener('input', e => e.target.classList.remove('bad'));
+});
 async function savePdf(containerId, name) {
   renderAll();
   const pages = [...document.querySelectorAll('#' + containerId + ' .page')];
   if (!pages.length) { uiAlert('저장할 문서가 없어요. 먼저 영수증을 올려 주세요.'); return; }
+  const total = pages.reduce((t, el) => t + pageParts(el), 0);
+  const selIn = pageSelOf(containerId);
+  const want = parsePages(selIn?.value, total);
+  if (typeof want === 'string') { selIn.classList.add('bad'); uiAlert('쪽 번호를 확인해 주세요.\n' + want); return; }
+  selIn?.classList.remove('bad');
+  if (want && !PF.downloads) { uiAlert(`인쇄 창이 열리면 '페이지'에서 ${pageSelText(want)} 를 골라 주세요.`); }
+  if (want && want.length < total) name += `_${pageSelText(want)}쪽`;
   if (!PF.downloads) { window.print(); return; }
   const btn = document.activeElement; const label = btn?.textContent;
   try {
@@ -1780,13 +1840,16 @@ async function savePdf(containerId, name) {
     if (!window.html2canvas) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
     if (!window.jspdf) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
     const pdf = new jspdf.jsPDF({ unit: 'mm', format: 'a4' });
-    let first = true;
+    let first = true, no = 0;
     document.body.classList.add('capturing');
     for (const el of pages) {
+      const parts = pageParts(el);
+      if (want && !want.some(k => k > no && k <= no + parts)) { no += parts; continue; } // 고른 쪽이 없는 문서는 그리지 않아요
       const c = await html2canvas(el, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
       // A4 비율로 잘라서 한 쪽씩 넣어요 (결과보고가 길면 여러 쪽)
       const pageH = Math.round(c.width * 297 / 210);
       for (let y = 0; y < c.height - 4; y += pageH) {
+        no++; if (want && !want.includes(no)) continue;
         const h = Math.min(pageH, c.height - y);
         const part = document.createElement('canvas'); part.width = c.width; part.height = pageH;
         const g = part.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, part.width, part.height);

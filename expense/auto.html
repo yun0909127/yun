@@ -45,6 +45,7 @@
   .banner.warn { background:var(--warn-bg); color:var(--warn); }
 
   .subWrap select, .subWrap input { width:100%; box-sizing:border-box; }
+  #dlgMsg { white-space:pre-line; }
   #planDrop { border:2px dashed #b8c2d6; border-radius:12px; padding:18px 20px; text-align:center; background:#fafbfd; cursor:pointer; transition:.15s; }
   #planDrop.over { border-color:var(--accent); background:var(--accent-soft); }
   #planDrop strong { font-size:15px; display:block; margin-bottom:4px; }
@@ -946,12 +947,32 @@ function loadImage(file) {
   });
 }
 
+/* 같은 파일 막기: 파일 내용으로 지문(해시)을 만들어, 이미 올린 영수증과 같으면 올리지 않아요.
+   파일 이름이 달라도 내용이 같으면 같은 파일로 봐요. 영수증을 지우면 다시 올릴 수 있어요. */
+async function fileHash(f) {
+  const buf = await f.arrayBuffer();
+  try { if (crypto?.subtle) return [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map(b => b.toString(16).padStart(2, '0')).join(''); } catch (e) {}
+  const a = new Uint8Array(buf); let h1 = 0x811c9dc5, h2 = 0x01000193; // 예비: FNV 해시 두 개
+  for (let i = 0; i < a.length; i++) { h1 = Math.imul(h1 ^ a[i], 16777619); h2 = Math.imul(h2 ^ a[i], 2246822519); }
+  return `${a.length}-${(h1 >>> 0).toString(16)}-${(h2 >>> 0).toString(16)}`;
+}
+const sameFile = h => S.receipts.find(x => x.hash && (x.hash === h || x.hash.startsWith(h + ':')));
 async function addFiles(fileList) {
   const files = [...fileList]; // 입력창을 비우면 FileList도 비워지므로 먼저 복사해요
+  // 먼저 전부 확인해서 같은 파일은 빼고, 한 번에 알려줘요 (한 번에 고른 파일끼리 같은 것도 걸러요)
+  const dup = [], todo = [], seen = new Map();
   for (const f of files) {
-    if (isPdf(f)) { await addPdf(f); continue; }
+    const h = await fileHash(f).catch(() => '');
+    const hit = h && sameFile(h);
+    if (hit) dup.push(`· ${f.name} → 이미 올린 #${hit.id} ${hit.merchant || hit.fileName}`);
+    else if (h && seen.has(h)) dup.push(`· ${f.name} → 함께 고른 ${seen.get(h)}`);
+    else { if (h) seen.set(h, f.name); todo.push([f, h]); }
+  }
+  if (dup.length) uiAlert(`같은 영수증 파일이 이미 있어서 올리지 않았어요.\n${dup.join('\n')}\n\n다시 올리려면 먼저 기존 영수증을 지워 주세요.`);
+  for (const [f, h] of todo) {
+    if (isPdf(f)) { await addPdf(f, h); continue; }
     if (!f.type.startsWith('image/')) { uiAlert(`${f.name}: 사진(JPG/PNG)이나 PDF 파일만 올릴 수 있어요.`); continue; }
-    const r = { id: seq++, fileName: f.name, img: '', status: '사진 여는 중', busy: true,
+    const r = { id: seq++, fileName: f.name, hash: h, img: '', status: '사진 여는 중', busy: true,
       date: '', time: '', merchant: '', amount: 0, items: '', purpose: '', people: '', partner: '', cat: '', payType: '카드', raw: '', label: '', note: '' };
     S.receipts.push(r); renderReceipts();
     try {
@@ -987,14 +1008,14 @@ function trimWhite(c) {
   const og = o.getContext('2d'); og.fillStyle = '#fff'; og.fillRect(0, 0, o.width, o.height); og.drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
   return o;
 }
-async function addPdf(f) {
+async function addPdf(f, h = '') {
   let pdf;
   try { await loadPdfJs(); pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise; }
   catch (e) { uiAlert(`${f.name}: PDF를 열지 못했어요. ${e.name === 'PasswordException' ? '암호가 걸린 PDF예요.' : (e.message || '')}`); return; }
   const max = Math.min(pdf.numPages, 30);
   if (pdf.numPages > 30) uiAlert(`${f.name}: 앞쪽 30쪽만 읽어요.`);
   for (let n = 1; n <= max; n++) {
-    const r = { id: seq++, fileName: pdf.numPages > 1 ? `${f.name} (${n}쪽)` : f.name, img: '', status: 'PDF 여는 중', busy: true,
+    const r = { id: seq++, fileName: pdf.numPages > 1 ? `${f.name} (${n}쪽)` : f.name, hash: h ? `${h}:${n}` : '', img: '', status: 'PDF 여는 중', busy: true,
       date: '', time: '', merchant: '', amount: 0, items: '', purpose: '', people: '', partner: '', cat: '', payType: '카드', raw: '', label: '', note: '' };
     S.receipts.push(r); renderReceipts();
     try {
@@ -1276,6 +1297,9 @@ function classify(r) {
 /* ================= 지침 검토 ================= */
 function check(r) {
   const out = [];
+  // 다른 파일이지만 같은 영수증으로 보이는 경우 (사진과 캡처를 둘 다 올린 경우 등)
+  const twin = (Number(r.amount) > 0 && r.date) ? S.receipts.find(x => x !== r && !x.busy && x.date === r.date && Number(x.amount) === Number(r.amount) && (!r.time || !x.time || x.time === r.time)) : null;
+  if (twin) out.push(['warn', `#${twin.id} ${twin.merchant || twin.fileName} 영수증과 날짜·금액이 같아요. 같은 영수증을 두 번 올렸다면 하나를 지워 주세요. (같은 금액을 두 번 쓴 거라면 그대로 두면 돼요)`]);
   const c = CATS[r.cat];
   const n = parseInt(r.people, 10) || 0;
   const amt = Number(r.amount) || 0;

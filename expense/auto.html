@@ -1,0 +1,2027 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>영수증 → 증빙자료·결과보고 자동 작성</title>
+<meta name="claude:search" content="법인카드 영수증 사진을 올리면 사용일자·사용처·금액을 읽어 예산 비목을 분류하고 집행지침 한도를 검토하는 도구예요. 영수증 증빙자료 양식, 결과보고서, 업무추진비 집행내역을 A4 문서로 만들어 PDF로 저장해요. 지출결의서·증빙 서류 자동 작성기.">
+<style>
+  :root {
+    --bg:#f4f5f7; --panel:#fff; --line:#dfe1e6; --text:#1f2328; --muted:#6b7280;
+    --accent:#2457c5; --accent-soft:#e8eefb;
+    --ok:#1a7f4b; --ok-bg:#e6f4ec; --warn:#9a5b00; --warn-bg:#fff4e0; --bad:#b42318; --bad-bg:#fde8e7;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Pretendard","Malgun Gothic","맑은 고딕","Apple SD Gothic Neo",sans-serif; background:var(--bg); color:var(--text); font-size:14px; }
+  header { background:var(--panel); border-bottom:1px solid var(--line); padding:12px 24px; display:flex; align-items:center; gap:20px; position:sticky; top:0; z-index:10; flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0; }
+  #newCase { margin-left:auto; }
+  nav { display:flex; gap:4px; flex-wrap:wrap; }
+  nav button { border:0; background:none; padding:8px 12px; border-radius:6px; font:inherit; cursor:pointer; color:var(--muted); }
+  nav button.active { background:var(--accent-soft); color:var(--accent); font-weight:600; }
+  nav .count { display:inline-block; min-width:18px; padding:0 5px; margin-left:4px; border-radius:9px; background:#e5e7eb; color:#374151; font-size:11px; }
+  main { max-width:1280px; margin:0 auto; padding:20px 24px 60px; }
+  section.tab { display:none; }
+  section.tab.active { display:block; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin-bottom:16px; }
+  .card h2 { font-size:15px; margin:0 0 12px; }
+  .card h2 small { font-weight:400; color:var(--muted); margin-left:6px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:10px 14px; }
+  label.f { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted); }
+  label.f.wide { grid-column:1/-1; }
+  input, select, textarea { font:inherit; color:inherit; border:1px solid var(--line); border-radius:6px; padding:7px 9px; background:#fff; }
+  input:focus, select:focus, textarea:focus { outline:2px solid var(--accent-soft); border-color:var(--accent); }
+  textarea { width:100%; resize:vertical; line-height:1.6; }
+  .btn { border:1px solid var(--line); background:#fff; padding:8px 14px; border-radius:6px; font:inherit; cursor:pointer; }
+  .btn:hover { background:#f7f8fa; }
+  .btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  .btn.primary:hover { filter:brightness(1.08); }
+  .btn.danger { color:var(--bad); }
+  .btn.sm { padding:4px 9px; font-size:12px; }
+  .btn:disabled { opacity:.5; cursor:default; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .hint { color:var(--muted); font-size:12px; line-height:1.6; }
+  .banner { padding:10px 14px; border-radius:8px; margin-bottom:14px; font-size:13px; line-height:1.6; }
+  .banner.info { background:var(--accent-soft); color:#1e3a8a; }
+  .banner.warn { background:var(--warn-bg); color:var(--warn); }
+
+  .subWrap select, .subWrap input { width:100%; box-sizing:border-box; }
+  #dlgMsg { white-space:pre-line; }
+  #planDrop { border:2px dashed #b8c2d6; border-radius:12px; padding:18px 20px; text-align:center; background:#fafbfd; cursor:pointer; transition:.15s; }
+  #planDrop.over { border-color:var(--accent); background:var(--accent-soft); }
+  #planDrop strong { font-size:15px; display:block; margin-bottom:4px; }
+  #planText { white-space:pre-wrap; font-size:11px; background:#f7f8fa; padding:8px; border-radius:6px; max-height:260px; overflow:auto; }
+  #planSources a { font-size:12px; color:var(--accent); }
+  .photos { display:flex; gap:8px; flex-wrap:wrap; margin-top:6px; }
+  .photos .ph { width:150px; font-size:12px; }
+  .photos .ph img { width:150px; height:100px; object-fit:cover; border-radius:6px; display:block; }
+  .photos .ph input { width:100%; font-size:12px; margin-top:3px; }
+  #drop { border:2px dashed #b8c2d6; border-radius:12px; padding:34px 20px; text-align:center; background:#fafbfd; cursor:pointer; transition:.15s; }
+  #drop.over { border-color:var(--accent); background:var(--accent-soft); }
+  #drop strong { font-size:16px; display:block; margin-bottom:6px; }
+
+  .rc { display:grid; grid-template-columns:170px 1fr; gap:16px; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px; margin-bottom:12px; }
+  .rc .thumb { width:170px; height:220px; border:1px solid var(--line); border-radius:6px; background:#f3f4f6 center/contain no-repeat; cursor:zoom-in; }
+  .rc .head { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px; flex-wrap:wrap; }
+  .rc .head .title { font-weight:600; }
+  .status { font-size:12px; padding:2px 8px; border-radius:10px; background:#eef0f3; color:var(--muted); }
+  .status.busy { background:var(--accent-soft); color:var(--accent); }
+  .status.err { background:var(--bad-bg); color:var(--bad); }
+  .checks { margin-top:10px; display:flex; flex-direction:column; gap:4px; }
+  .chk { font-size:12px; padding:5px 9px; border-radius:6px; line-height:1.5; }
+  .chk.ok { background:var(--ok-bg); color:var(--ok); }
+  .chk.warn { background:var(--warn-bg); color:var(--warn); }
+  .chk.bad { background:var(--bad-bg); color:var(--bad); }
+  .chk.info { background:#f0f1f4; color:#374151; }
+  details.raw summary { cursor:pointer; font-size:12px; color:var(--muted); margin-top:8px; }
+  details.raw pre { white-space:pre-wrap; font-size:11px; background:#f7f8fa; padding:8px; border-radius:6px; max-height:200px; overflow:auto; }
+
+  table.list { width:100%; border-collapse:collapse; font-size:13px; }
+  table.list th, table.list td { border-bottom:1px solid var(--line); padding:6px 8px; text-align:left; }
+  table.list th { color:var(--muted); font-weight:500; font-size:12px; }
+  table.list td.num { text-align:right; font-variant-numeric:tabular-nums; }
+
+  /* ===== 출력용 A4 문서 ===== */
+  .docs { display:flex; flex-direction:column; align-items:center; gap:24px; }
+  .page { width:210mm; min-height:297mm; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.15); padding:18mm 17mm 16mm; color:#000; position:relative; }
+  #form2Docs, #reportDocs, #expDocs { position:relative; }
+  .pageSelWrap { display:inline-flex; align-items:center; gap:6px; }
+  .pageSel { width:170px; padding:6px 8px; border:1px solid var(--line); border-radius:6px; font:inherit; font-size:13px; }
+  .pageSel.bad { border-color:#d33; background:#fff5f5; }
+  .pmark { position:absolute; font-size:12px; color:#fff; background:#5b6b8c; padding:2px 7px; border-radius:10px; white-space:nowrap; pointer-events:none; }
+  .pcut { position:absolute; border-top:1px dashed #9aa8c4; pointer-events:none; }
+  body.capturing .pmark, body.capturing .pcut { display:none; }
+  .page [contenteditable]:hover { outline:1px dashed #9db2e3; }
+  .page [contenteditable]:focus { outline:1px solid var(--accent); background:#f8faff; }
+  /* 글씨 크기·줄 간격 도구 */
+  #etb { position:fixed; z-index:50; display:none; align-items:center; gap:4px; background:#1f2937; color:#fff; border-radius:8px; padding:5px 7px; font-size:12px; box-shadow:0 4px 14px rgba(0,0,0,.25); white-space:nowrap; }
+  #etb.show { display:flex; }
+  #etb button { background:#374151; color:#fff; border:0; border-radius:5px; min-width:26px; height:26px; padding:0 7px; cursor:pointer; font-size:12px; }
+  #etb button:hover { background:#4b5563; }
+  #etb .v { min-width:38px; text-align:center; font-variant-numeric:tabular-nums; }
+  #etb .sep { width:1px; height:18px; background:#4b5563; margin:0 3px; }
+  #etb .sm { color:#cbd5e1; }
+  body.capturing #etb { display:none !important; }
+
+  /* 양식2 */
+  .f2-cap { font-size:11pt; margin:6mm 0 9mm; }
+  .f2 { width:100%; border-collapse:collapse; font-size:12.5pt; table-layout:fixed; }
+  .f2 td { border:1px solid #000; padding:2.6mm 3mm; text-align:center; vertical-align:middle; }
+  .f2 .ttl { background:#f2f2f2; font-size:17pt; font-weight:700; letter-spacing:2px; padding:3.5mm; }
+  .f2 .lb { background:#f2f2f2; font-weight:700; letter-spacing:4px; width:21%; }
+  .f2 .sub { font-size:10pt; display:block; margin-top:1mm; }
+  .f2 .rh { background:#f2f2f2; font-weight:700; font-size:12pt; padding:2mm; }
+  .f2 .img { height:128mm; padding:4mm; }
+  .f2 .img img { max-width:100%; max-height:120mm; object-fit:contain; }
+  .f2-foot { text-align:center; font-size:15pt; letter-spacing:2px; margin-top:6mm; }
+
+  /* 결과보고 */
+  .rp { font-family:"HY견명조","Batang","바탕","Noto Serif KR",serif; font-size:13pt; line-height:1.75; }
+  .rp .logo { position:absolute; top:9mm; right:17mm; }
+  .rp .logo img { height:12mm; display:block; }
+  .rp .o b { font-weight:700; }
+  .rp .lab { display:inline-block; text-indent:0; white-space:nowrap; }
+  .rp .lab span { display:inline-block; width:19mm; text-align:justify; text-align-last:justify; vertical-align:top; }
+  .rp .who2 { padding-left:7mm; }
+  .rp .att { display:flex; align-items:center; gap:4mm; margin:0 0 5mm; font-family:"HY헤드라인M","Malgun Gothic",sans-serif; font-size:14pt; font-weight:700; }
+  .rp .att .tag { background:#1f3b8f; color:#fff; padding:1mm 4mm; font-size:12pt; }
+  .rp .att .ttl { border-bottom:2px solid #1f3b8f; flex:1; padding-bottom:1mm; }
+  .rp .phcap { font-family:"Malgun Gothic",sans-serif; font-size:11pt; font-weight:700; text-align:center; background:#eef2fb; border:1px solid #000; padding:1.5mm; }
+  .rp .phimg { border:1px solid #000; border-top:0; padding:2mm; text-align:center; margin-bottom:5mm; }
+  .rp .phimg img { max-width:100%; max-height:105mm; }
+  .rp .titlebox { border-top:2px solid #1f3b8f; border-bottom:2px solid #1f3b8f; background:linear-gradient(#f3f6fd,#e6ecfa); text-align:center; padding:2mm 0; margin-top:6mm; font-family:"HY헤드라인M","Malgun Gothic",sans-serif; font-weight:800; font-size:18pt; line-height:1.4; }
+  .rp .dateline { text-align:right; font-size:10.5pt; margin:2mm 0 4mm; font-family:"Malgun Gothic",sans-serif; }
+  .rp h3 { font-family:"HY헤드라인M","Malgun Gothic",sans-serif; font-size:14.5pt; margin:5mm 0 1.5mm; font-weight:700; }
+  .rp .o { padding-left:7mm; text-indent:-5mm; margin:1mm 0; }
+  .rp .d { padding-left:11mm; text-indent:-3.5mm; margin:.5mm 0; font-size:12.5pt; }
+  .rp .k { padding-left:12mm; text-indent:-4mm; font-size:11.5pt; margin:.5mm 0; }
+  .rp table { width:100%; border-collapse:collapse; font-family:"Malgun Gothic",sans-serif; font-size:10pt; margin:2mm 0; }
+  .rp th, .rp td { border:1px solid #000; padding:1.2mm 2mm; text-align:center; vertical-align:middle; line-height:1.45; }
+  .rp th { background:#e9e9e9; }
+  .rp td.l { text-align:left; }
+  .rp td.r { text-align:right; }
+  .rp .budget td.l { line-height:1.6; }
+  .rp .budget .nt { margin-top:1mm; }
+  .rp .codes { font-family:"Malgun Gothic",sans-serif; font-size:10pt; margin-top:2mm; }
+  .rp .ed { white-space:pre-wrap; }
+
+  /* 업무추진비 집행내역 */
+  .ex h2 { text-align:center; font-size:17pt; margin:4mm 0 6mm; letter-spacing:2px; }
+  .ex table { width:100%; border-collapse:collapse; font-size:10pt; }
+  .ex th, .ex td { border:1px solid #000; padding:2mm 1.5mm; text-align:center; }
+  .ex th { background:#eee; }
+  .ex td.r { text-align:right; }
+
+  .dlg { position:fixed; inset:0; background:rgba(0,0,0,.45); display:none; align-items:center; justify-content:center; z-index:60; padding:16px; }
+  .dlg.on { display:flex; }
+  .dlg .box { background:#fff; border-radius:12px; padding:20px; width:min(520px,100%); box-shadow:0 10px 30px rgba(0,0,0,.25); }
+  .dlg .msg { white-space:pre-wrap; line-height:1.6; margin-bottom:12px; }
+  .dlg textarea { min-height:140px; margin-bottom:12px; }
+  .dlg .row { justify-content:flex-end; }
+  .modal { position:fixed; inset:0; background:rgba(0,0,0,.6); display:none; align-items:center; justify-content:center; z-index:50; }
+  .modal.on { display:flex; }
+  .modal img { max-width:92vw; max-height:92vh; background:#fff; }
+
+  body.capturing .page [contenteditable] { outline:none !important; background:none !important; }
+  @media print {
+    @page { size:A4; margin:0; }
+    body { background:#fff; }
+    header, .noprint, section.tab:not(.active) { display:none !important; }
+    main { padding:0; max-width:none; }
+    .docs { gap:0; display:block; }
+    .page { box-shadow:none; margin:0; page-break-after:always; break-after:page; }
+    .page:last-child { page-break-after:auto; break-after:auto; }
+    .page [contenteditable] { outline:none !important; background:none !important; }
+  }
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Gothic:wght@400;700;800&family=Nanum+Myeongjo:wght@400;700;800&family=Noto+Sans+KR:wght@400;700&family=Noto+Serif+KR:wght@400;700&family=Gowun+Batang:wght@400;700&display=swap">
+</head>
+<body>
+<div id="etb" class="noprint" role="toolbar" aria-label="글씨 크기와 줄 간격">
+  <select id="etbFont" title="글꼴" style="height:26px;border-radius:5px;border:0;background:#374151;color:#fff;font-size:12px;max-width:120px"></select>
+  <span class="sep"></span>
+  <span class="sm">글씨</span><button data-a="fs-" title="글씨 작게">A−</button><span class="v" id="etbFs"></span><button data-a="fs+" title="글씨 크게">A+</button>
+  <span class="sep"></span>
+  <span class="sm">줄 간격</span><button data-a="lh-" title="줄 간격 좁게">−</button><span class="v" id="etbLh"></span><button data-a="lh+" title="줄 간격 넓게">+</button>
+  <span class="sep"></span>
+  <span class="sm">글자 간격</span><button data-a="ls-" title="글자 간격 좁게">−</button><span class="v" id="etbLs"></span><button data-a="ls+" title="글자 간격 넓게">+</button>
+  <span class="sep"></span>
+  <button data-a="b" title="굵게"><b>가</b></button>
+  <button data-a="reset" title="이 칸을 처음 상태로">원래대로</button>
+</div>
+<header>
+  <h1>영수증 → 증빙자료·결과보고 자동 작성</h1>
+  <nav id="nav">
+    <button data-tab="receipts" class="active">① 영수증 올리기 <span class="count" id="cntR">0</span></button>
+    <button data-tab="form2">② 영수증 증빙자료</button>
+    <button data-tab="report">③ 결과보고</button>
+    <button data-tab="expList">④ 소요예산·집행내역</button>
+    <button data-tab="settings">⚙ 설정</button>
+  </nav>
+  <button id="newCase" class="btn" title="영수증·결과보고·사진을 비우고 새 예산 건을 시작해요 (설정·글꼴은 그대로)">↻ 새 건 시작</button>
+</header>
+
+<main>
+<!-- ================= ① 영수증 ================= -->
+<section class="tab active" id="tab-receipts">
+  <div id="keyBanner" class="banner warn noprint"></div>
+  <div class="card" id="planCard">
+    <h2>업무협의 계획안 올리기 <small>선택 · HWP · HWPX · PDF · DOCX · TXT · 사진</small></h2>
+    <div id="planDrop">
+      <strong>계획안 파일을 끌어다 놓거나 클릭해서 고르세요</strong>
+      <span class="hint">추진목적 · 행사개요 · 참석자 · 세부일정을 읽어 ③ 결과보고에 넣어요.</span>
+      <input type="file" id="planFile" accept=".hwp,.hwpx,.pdf,.docx,.txt,image/*" hidden>
+    </div>
+    <label id="webWrap" style="display:none;margin-top:8px;font-size:13px"><input type="checkbox" id="planWeb" checked> 계획안에 없는 내용(추진목적 · 주요내용 · 향후 추진방향 등)은 Claude가 웹에서 찾아 채우기</label>
+    <div id="planStatus" class="hint" style="margin-top:8px"></div>
+    <div id="planSources"></div>
+    <details id="planTextBox" style="display:none;margin-top:6px"><summary class="hint" style="cursor:pointer">계획안에서 읽은 내용 보기</summary><pre id="planText"></pre></details>
+  </div>
+  <div class="card">
+    <h2>영수증 올리기 <small>여러 장을 한 번에 올려도 돼요 · 사진(JPG/PNG/WEBP) · PDF</small></h2>
+    <div id="drop">
+      <strong>영수증 사진이나 PDF를 여기에 끌어다 놓거나 클릭해서 고르세요</strong>
+      <span class="hint">사용일자 · 사용처 · 금액 · 품목을 읽고, 비목을 분류한 뒤 예산 지침에 맞는지 검토해요.</span>
+      <span class="hint" style="display:block;margin-top:6px">📋 캡처하거나 복사한 이미지는 이 화면에서 <b>Ctrl+V</b>(맥은 ⌘+V)로 바로 붙여 넣을 수 있어요.</span>
+      <button class="btn sm" type="button" id="pasteBtn" style="margin-top:8px">클립보드에서 붙여넣기</button>
+      <input type="file" id="file" accept="image/*,.pdf,application/pdf" multiple hidden>
+    </div>
+  </div>
+  <div id="rcList"></div>
+  <div class="card" id="summaryCard" style="display:none">
+    <h2>비목별 합계</h2>
+    <table class="list" id="sumTable"></table>
+    <div class="row" style="margin-top:12px">
+      <button class="btn primary" onclick="go('form2')">증빙자료 보기 →</button>
+      <button class="btn" onclick="go('report')">결과보고 보기 →</button>
+      <span style="flex:1"></span>
+      <button class="btn danger sm" onclick="clearAll()">영수증 모두 지우기</button>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ② 양식2 ================= -->
+<section class="tab" id="tab-form2">
+  <div class="card noprint">
+    <div class="row">
+      <button class="btn primary" onclick="savePdf('form2Docs', '영수증_증빙자료')">PDF로 저장</button>
+      <label class="hint pageSelWrap">쪽 <input class="pageSel" data-cid="form2Docs" placeholder="예) 1-3, 5 · 비우면 전체"><span class="pageTotal" data-cid="form2Docs"></span></label>
+      <label class="hint" style="display:inline-flex;align-items:center;gap:6px">문서 글꼴 <select class="docFont" data-cid="form2Docs"></select></label>
+      <span class="hint">영수증 한 장마다 [양식2] 한 쪽씩 만들어져요. 문서 안 글자는 클릭해서 바로 고칠 수 있어요.</span>
+    </div>
+  </div>
+  <div class="docs" id="form2Docs"></div>
+</section>
+
+<!-- ================= ③ 결과보고 ================= -->
+<section class="tab" id="tab-report">
+  <div class="card noprint">
+    <h2>결과보고 내용 <small>빈칸만 채우면 아래 문서에 바로 반영돼요. 소요예산은 영수증에서 자동으로 계산돼요.</small></h2>
+    <div class="grid">
+      <label class="f wide">사업명 (제목)<input id="r_title" placeholder="예) 2026 청년 지역성장 정책 워크숍 「토크케이션 제주」"></label>
+      <label class="f">제목 뒤 문구<input id="r_suffix" value="결과보고"></label>
+      <label class="f">보고일<input id="r_date" type="date"></label>
+      <label class="f">행사명<input id="r_event" placeholder="예) TALKATION(Talk + Vacation) JEJU"></label>
+      <label class="f">주제<input id="r_theme"></label>
+      <label class="f">일시<input id="r_when" placeholder="예) ’26. 12.6(일) ~ 12.7(월) 1박2일"></label>
+      <label class="f">장소<input id="r_where"></label>
+      <label class="f wide">참석대상<input id="r_who" placeholder="예) 제주지역 재직·창업청년, 지역 청년지원기관 관계자 등 총 16명"></label>
+      <label class="f wide">추진목적 (한 줄에 하나씩)<textarea id="r_purpose" rows="3"></textarea></label>
+      <label class="f wide">참석자 명단 (선택 · 한 줄에 "구분, 역할, 성함, 소속")<textarea id="r_people" rows="3" placeholder="청년재단, 정책과제 도출, 홍길동, 정책기획팀 팀장"></textarea></label>
+      <label class="f wide">주요내용 (한 줄에 하나씩)<textarea id="r_content" rows="3"></textarea></label>
+      <label class="f wide">세부일정 (선택 · 한 줄에 "시간, 장소, 내용, 비고" / 날짜 구분은 "# 1일차(12.6.일) : 제목")<textarea id="r_sched" rows="4"></textarea></label>
+      <label class="f wide">주요논의 결과 (소제목은 "# 제목", 내용은 한 줄씩, 참고는 "※ 내용")<textarea id="r_result" rows="5"></textarea></label>
+      <label class="f wide">정책적 시사점 (한 줄에 하나씩)<textarea id="r_implic" rows="3"></textarea></label>
+      <label class="f wide">향후 추진방향 (한 줄에 하나씩 · "(소제목) 내용" 모양이면 소제목을 굵게)<textarea id="r_next" rows="3"></textarea></label>
+      <label class="f wide">영수증 없는 예산 항목 (선택 · 한 줄에 "세목, 내역, 단가, 수량, 비고" · 세세목은 "일반수용비>지급수수료"처럼)<textarea id="r_extra" rows="3" placeholder="일반수용비, 지급수수료(청년), 200000, 7명&#10;국내여비, 일비, 37500, 1명, 임원 실비처리&#10;국내여비, 식비, 50000, 1명, 정책기획팀"></textarea></label>
+      <label class="f wide">붙임 사진 제목<input id="r_att" placeholder="예) 청년지역성장 정책 워크숍 주요 일정"></label>
+      <div class="f wide">붙임 사진 (선택 · 사진 밑 설명을 적어 주세요)
+        <div class="row" style="margin-top:4px"><button class="btn sm" type="button" onclick="$('photoFile').click()">사진 추가</button><span class="hint">이 탭에서 Ctrl+V로 사진을 붙여 넣어도 돼요</span><input type="file" id="photoFile" accept="image/*" multiple hidden></div>
+        <div class="photos" id="photoList"></div>
+      </div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn" id="draftBtn" onclick="draftReport()">✨ 메모로 초안 쓰기 (Claude)</button>
+      <button class="btn primary" onclick="savePdf('reportDocs', reportName())">PDF로 저장</button>
+      <label class="hint pageSelWrap">쪽 <input class="pageSel" data-cid="reportDocs" placeholder="예) 1-3, 5 · 비우면 전체"><span class="pageTotal" data-cid="reportDocs"></span></label>
+      <label class="hint" style="display:inline-flex;align-items:center;gap:6px">문서 글꼴 <select class="docFont" data-cid="reportDocs"></select></label>
+      <button class="btn" onclick="downloadDoc()">한글·워드에서 고칠 파일 받기</button>
+      <span class="hint" id="draftHint"></span>
+    </div>
+  </div>
+  <div class="docs" id="reportDocs"></div>
+</section>
+
+<!-- ================= ④ 소요예산·업무추진비 집행내역 ================= -->
+<section class="tab" id="tab-expList">
+  <div class="card noprint">
+    <div class="row">
+      <button class="btn primary" onclick="copyBudget()">소요예산 표 복사</button>
+      <button class="btn" onclick="savePdf('expDocs', '소요예산_집행내역')">PDF로 저장</button>
+      <label class="hint pageSelWrap">쪽 <input class="pageSel" data-cid="expDocs" placeholder="예) 1-3, 5 · 비우면 전체"><span class="pageTotal" data-cid="expDocs"></span></label>
+      <label class="hint" style="display:inline-flex;align-items:center;gap:6px">문서 글꼴 <select class="docFont" data-cid="expDocs"></select></label>
+      <label class="f" style="flex:1 1 100%;margin:4px 0">예산과목 (관·항) — 사업마다 바꿔 주세요
+        <input id="khQuick" oninput="$('s_kwanhang').value=this.value; saveSettings(false)" placeholder="관)청년재단(1000) 항)청년정책허브(101)_ 청년정책공론장"></label>
+      <span class="hint" id="copyHint">올린 영수증을 비목별로 묶어 소요예산 표를 만들어요. 같은 내역·같은 금액은 '× 2명'처럼 합쳐요. 복사해서 한글에 붙여 넣을 수 있어요.<br>세부내역 이름과 비고(*임원 실비처리 등)는 ① 탭의 영수증마다 고칠 수 있어요. 아래쪽은 집행지침 〈붙임〉의 업무추진비 집행내역 표준서식이에요.</span>
+    </div>
+  </div>
+  <div class="docs" id="expDocs"></div>
+</section>
+
+<!-- ================= 설정 ================= -->
+<section class="tab" id="tab-settings">
+  <div class="card">
+    <h2>작성자 정보 <small>이 컴퓨터의 브라우저에만 저장돼요</small></h2>
+    <div class="grid">
+      <label class="f">팀<input id="s_team" placeholder="예) 정책기획팀"></label>
+      <label class="f">이름<input id="s_name" placeholder="예) 홍길동"></label>
+      <label class="f">직급<input id="s_rank" placeholder="예) 매니저"></label>
+      <label class="f">법인카드 끝 4자리 (영수증에서 못 읽을 때)<input id="s_card" placeholder="예) 1234"></label>
+      <label class="f wide">예산과목 (관·항)<input id="s_kwanhang" value="관)청년재단(1000) 항)청년정책허브(101)_ 청년정책공론장" placeholder="관)청년재단(1000) 항)청년정책허브(101)_ 청년정책공론장"></label>
+      <label class="f">식비·다과 기본 비목
+        <select id="s_foodDefault">
+          <option value="203-01">업무추진비 > 사업추진비</option>
+          <option value="203-03">업무추진비 > 회의비</option>
+        </select>
+      </label>
+    </div>
+  </div>
+  <div class="card">
+    <h2>영수증 읽기 방식</h2>
+    <p class="banner info" id="sampleNote" style="display:none">이 페이지에서는 Claude가 영수증을 바로 읽어요. API 키는 넣지 않아도 돼요. 처음 읽을 때 Claude 사용을 허용할지 한 번 물어봐요.</p>
+    <div class="grid">
+      <label class="f wide" id="keyField">Claude API 키 (선택)<input id="s_key" type="password" placeholder="sk-ant-..." autocomplete="off"></label>
+    </div>
+    <p class="hint">
+      · <b>API 키가 있으면</b> Claude가 영수증 사진을 직접 읽어서 정확도가 높아요. 결과보고 초안 쓰기도 쓸 수 있어요. 키는 console.anthropic.com에서 만들 수 있고, 사용량만큼 요금이 나가요.<br>
+      · <b>키가 없으면</b> 무료 글자인식(Tesseract)으로 읽어요. 감열지 영수증은 틀리는 경우가 많으니 꼭 확인해 주세요.<br>
+      · 두 방식 모두 인터넷 연결이 필요해요. 키는 이 브라우저에만 저장되고, 다른 곳으로는 Anthropic API에만 전송돼요.
+    </p>
+    <div class="row"><button class="btn primary" onclick="saveSettings(true)">저장</button><span class="hint" id="savedHint"></span></div>
+  </div>
+  <div class="card">
+    <h2>적용 중인 집행기준 <small>청년재단 예산편성 및 집행지침 (2021.07.23. 개정)</small></h2>
+    <table class="list" id="ruleTable"></table>
+  </div>
+</section>
+</main>
+
+<div class="dlg" id="dlg" role="dialog" aria-modal="true"><div class="box"><div class="msg" id="dlgMsg"></div><textarea id="dlgInput"></textarea><div class="row"><button class="btn" id="dlgCancel">취소</button><button class="btn primary" id="dlgOk">확인</button></div></div></div>
+<div class="modal" id="modal" onclick="this.classList.remove('on')"><img id="modalImg" alt=""></div>
+
+<script>
+/* ================= 예산 지침 ================= */
+const CATS = {
+  '201-01': { mok:'일반운영비', semok:'일반수용비', mokCode:'201', semokCode:'01' },
+  '201-02': { mok:'일반운영비', semok:'공공요금및제세', mokCode:'201', semokCode:'02' },
+  '201-05': { mok:'일반운영비', semok:'특근매식비', mokCode:'201', semokCode:'05' },
+  '201-06': { mok:'일반운영비', semok:'교육비', mokCode:'201', semokCode:'06' },
+  '201-07': { mok:'일반운영비', semok:'임차료', mokCode:'201', semokCode:'07' },
+  '201-08': { mok:'일반운영비', semok:'복리후생비', mokCode:'201', semokCode:'08' },
+  '201-10': { mok:'일반운영비', semok:'차량비', mokCode:'201', semokCode:'10' },
+  '201-15': { mok:'일반운영비', semok:'위탁사업비', mokCode:'201', semokCode:'15' },
+  '201-16': { mok:'일반운영비', semok:'기타운영비', mokCode:'201', semokCode:'16' },
+  '202-01': { mok:'여비', semok:'국내여비', mokCode:'202', semokCode:'01' },
+  '202-02': { mok:'여비', semok:'국외여비', mokCode:'202', semokCode:'02' },
+  '203-01': { mok:'업무추진비', semok:'사업추진비', mokCode:'203', semokCode:'01' },
+  '203-02': { mok:'업무추진비', semok:'관서업무비', mokCode:'203', semokCode:'02' },
+  '203-03': { mok:'업무추진비', semok:'회의비', mokCode:'203', semokCode:'03' },
+  '207-01': { mok:'용역개발비', semok:'용역개발비', mokCode:'207', semokCode:'01' },
+  '208-01': { mok:'포상금', semok:'포상금', mokCode:'208', semokCode:'01' },
+  '301-01': { mok:'지원금', semok:'지원금', mokCode:'301', semokCode:'01' },
+  '403-01': { mok:'자산취득비', semok:'자산취득비', mokCode:'403', semokCode:'01' },
+};
+// 세세목: 예산편성 및 집행지침 〈3. 비목해소〉의 세목별 번호 항목(과목명) 그대로예요.
+// 항목이 하나뿐인 세목(특근매식비, 사업추진비 등)은 나누지 않아요. 목록에 없으면 '직접 입력'.
+const SUBCATS = {
+  '201-01': ['사무용품구입비', '인쇄 및 유인비', '안내, 홍보물 등 제작비', '소모성 물품구입비', '간행물 등의 구입비', '비품수선비', '각종 수수료 및 사용료', '업무위탁 대가 및 사례금', '공고료 및 광고료', '수당'],
+  '201-02': ['공공요금', '제세'],
+  '201-06': ['위탁교육훈련비', '직무교육(강사료·장소사용료·교재제작비)', '교육보조비'],
+  '201-07': ['임대차계약에 의한 임차료', '장소, 건물 등 일시 임차료', '시설 및 장비(차량포함) 임차료', '창고 이용료'],
+  '201-10': ['유류대', '정비료', '소모품비'],
+  '201-15': ['재단 업무 위탁 제비용', '민간 대행·위탁관리 지원비용'],
+  '202-01': ['임직원 관내·외 출장비', '외부인 국내여비', '월정액 여비'],
+  '202-02': ['해외출장여비', '외빈 초청 여비', '해외교육훈련 여비', '해외연찬 여비'],
+  '207-01': ['학술, 연구조사, 기술용역비', '전산개발비'],
+  '208-01': ['대회 입상자 상금 및 장려금', '예산절약 포상금', '직무수행 우수 부서 및 직원 포상금'],
+  '403-01': ['건물·공작물·차량 등 취득비', '기계장치 및 부속시설비', '사무용 집기류 구입비', '내용연수 증가 수선비', '자산취득 부대경비', '정보시스템(HW·SW·NW) 구입비', '자산 이전 운반비'],
+};
+const SUB_KW = [
+  ['201-01', '인쇄 및 유인비', /인쇄|출력|디앤피|D&P|프린트|복사|제본|명함|기획사|유인물/i],
+  ['201-01', '안내, 홍보물 등 제작비', /현수막|배너|간판|홍보|포스터|리플릿|리플렛|전단|판촉|기념품|상패|감사패|명패|굿즈/i],
+  ['201-01', '사무용품구입비', /문구|오피스|알파|모닝글로리|사무용품|용지|토너|잉크|필기/i],
+  ['201-01', '간행물 등의 구입비', /서점|교보|영풍|알라딘|예스24|yes24|도서|신문|잡지/i],
+  ['201-01', '각종 수수료 및 사용료', /수수료|등기|인지|번역|송금|발급|사용료/i],
+  ['201-01', '공고료 및 광고료', /광고|공고/i],
+  ['201-01', '업무위탁 대가 및 사례금', /사례|자문료|용역/i],
+  ['201-01', '비품수선비', /수선|수리/i],
+  ['201-01', '소모성 물품구입비', /다이소|소모품|생활용품|건전지/i],
+  ['201-02', '공공요금', /우체국|우편|통신|KT|SKT|LG\s*U|전기|가스|수도/i],
+  ['201-02', '제세', /세금|보험|협회비|부담금/i],
+  ['201-07', '장소, 건물 등 일시 임차료', /대관|장소|회의실|스페이스/i],
+  ['201-07', '시설 및 장비(차량포함) 임차료', /렌트|렌터카|rent|장비/i],
+  ['201-10', '유류대', /주유|에너지|칼텍스|S-?OIL|오일뱅크|알뜰주유/i],
+  ['201-10', '정비료', /정비|카센터|타이어|세차/i],
+];
+function autoSub(r) {
+  if (!SUBCATS[r.cat] || (r.cat || '').startsWith('202')) return ''; // 여비는 사람마다 달라 추천하지 않아요
+  const hay = `${r.merchant} ${r.merchantType || ''} ${r.items} ${r.purpose}`;
+  return (SUB_KW.find(([c, , re]) => c === r.cat && re.test(hay)) || [])[1] || '';
+}
+const subOf = r => (r.sub || '').trim() || autoSub(r);
+// 세세목 고르기: 목록 + 직접 입력
+function subField(r) {
+  const list = SUBCATS[r.cat] || [], cur = (r.sub || '').trim(), custom = cur && !list.includes(cur), auto = autoSub(r);
+  const opts = [`<option value="">${!r.cat ? '비목을 먼저 골라 주세요' : !list.length ? '— 나누지 않음 —' : auto ? `자동: ${esc(auto)}` : '— 선택 안 함 —'}</option>`]
+    .concat(list.map(x => `<option ${x === cur ? 'selected' : ''}>${esc(x)}</option>`), [`<option value="__custom" ${custom ? 'selected' : ''}>직접 입력…</option>`]).join('');
+  return `<select data-k="subSel">${opts}</select><input data-k="subTxt" value="${custom ? esc(cur) : ''}" placeholder="세세목 이름을 적어 주세요" style="margin-top:4px;${custom ? '' : 'display:none'}">`;
+}
+
+const RULE_ROWS = [
+  ['회의비 (203-03)', '1인당 1식 15,000원 한도, 다과비는 그 안에서 1인 5,000원까지'],
+  ['사업추진비 (203-01)', '1인당 30,000원 한도 · 이사장·사무총장 협의 또는 사무총장 승인 시 사용'],
+  ['관서업무비 (203-02)', '월 1인당 25,000원'],
+  ['특근매식비 (201-05)', '1식 10,000원 한도'],
+  ['업무추진비 공통', '집행목적·일시·장소·대상을 증빙에 기재 · 건당 50만원 이상은 상대방 소속·성명 필수 · 클린카드 사용'],
+  ['클린카드 제한업종', '유흥주점(룸싸롱·단란주점·가라오케·비어홀·클럽 등), 위생업종(미용실·사우나·마사지·네일 등), 레저(골프·노래방·당구장·PC방·헬스·스키장), 사행(카지노·복권·오락실), 성인용품·총포'],
+  ['대외 화환·조화 (201-16)', '1회 10만원 이하'],
+  ['동호회비 (201-08)', '1인 월 1회 15,000원'],
+  ['자산취득비 (403-01)', '재물조사 대상 물품(책상·의자·전산장비 등)'],
+];
+
+const KW = {
+  banned: /(유흥|단란|룸살롱|룸싸롱|가라오케|가요주점|나이트|클럽|무도|요정|미용실|헤어|이용원|피부|네일|사우나|찜질|마사지|안마|지압|골프|스크린|노래방|노래연습|당구|PC방|피씨방|헬스|휘트니스|피트니스|스키|카지노|복권|로또|오락실|성인용품|총포)/i,
+  beer: /(호프|비어|맥주|펍|pub|포차|주점|이자카야|술집)/i,
+  travel: /(KTX|코레일|SRT|에스알|항공|대한항공|아시아나|제주항공|진에어|티웨이|에어부산|에어서울|이스타|호텔|모텔|숙박|리조트|게스트하우스|펜션|여기어때|야놀자|택시|카카오\s?T|카카오모빌리티|고속버스|시외버스|버스터미널|톨게이트|하이패스|도로공사)/i,
+  car: /(주유|오일뱅크|에너지|칼텍스|S-?OIL|충전소|정비|세차|타이어)/i,
+  public: /(우체국|우편|택배|대한통운|한진|로젠|롯데글로벌|통신|요금)/i,
+  supply: /(문구|오피스|알파|다이소|인쇄|출력|현수막|배너|복사|교보|예스24|알라딘|영풍|서점|도서|소모품|사무용품|토너|잉크|명찰|스티커|포장|쿠팡|네이버페이)/i,
+  rent: /(대관|대여|렌탈|렌터카|렌트|스터디룸|회의실|스페이스|공유오피스)/i,
+  flower: /(꽃|플라워|화환|조화|화원)/i,
+  asset: /(노트북|모니터|프린터|복합기|의자|책상|캐비넷|하이마트|전자랜드|애플스토어|삼성전자|LG전자)/i,
+  food: /(돼지|흑돼지|국수|해장|족발|곱창|순대|찌개|전골|막국수|보쌈|오리|생선|해물|수산|카페|커피|스타벅스|이디야|투썸|빽다방|메가|컴포즈|할리스|폴바셋|파리바게|뚜레쥬르|베이커리|제과|빵|떡|다과|쿠키|케이크|식당|음식|김밥|국밥|한식|중식|일식|양식|분식|치킨|피자|버거|고기|갈비|삼겹|횟집|회센터|초밥|돈까스|냉면|칼국수|도시락|편의점|GS25|CU|세븐일레븐|이마트24|마트|이마트|롯데마트|홈플러스|코스트코|정육|반찬|밥|키친|다이닝|레스토랑|비스트로|브런치|쌀국수|아메리카노|라떼|음료|생수|과자)/i,
+  snack: /(카페|커피|스타벅스|이디야|투썸|빽다방|메가|컴포즈|할리스|폴바셋|파리바게|뚜레쥬르|베이커리|제과|빵|떡|다과|쿠키|케이크|음료|생수|과자|아메리카노|라떼)/i,
+  meeting: /(회의|협의|간담|워크숍|교육|세미나|심사|자문회의|운영위)/,
+  overtime: /(야근|특근|초과근무|휴일근무|야간근무)/,
+  bizpromo: /(이사장|사무총장|접대|협약|MOU|외빈|내빈|방문|업무협약|간담회|기관)/i,
+};
+
+/* ================= 상태 ================= */
+const S = { receipts: [], settings: {} };
+let seq = 1;
+const $ = id => document.getElementById(id);
+const won = n => (Number(n) || 0).toLocaleString('ko-KR');
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+const pad = n => String(n).padStart(2, '0');
+const DOW = ['일','월','화','수','목','금','토'];
+
+function toKoreanAmount(n) {
+  n = Math.floor(Math.abs(Number(n) || 0));
+  if (!n) return '영';
+  const d = ['', '일', '이', '삼', '사', '오', '육', '칠', '팔', '구'], u = ['', '십', '백', '천'], big = ['', '만', '억', '조'];
+  let s = '', i = 0;
+  while (n > 0) {
+    const chunk = n % 10000;
+    if (chunk) {
+      let c = '', k = chunk, j = 0;
+      while (k > 0) { const x = k % 10; if (x) c = (x === 1 && j > 0 ? '' : d[x]) + u[j] + c; k = Math.floor(k / 10); j++; }
+      s = c + big[i] + s;
+    }
+    n = Math.floor(n / 10000); i++;
+  }
+  return s;
+}
+
+/* ================= 대화상자 =================
+   게시된 페이지에서는 alert·confirm·prompt가 막혀 있어서 페이지 안에 직접 띄워요. */
+function dialog(msg, { input = false, ok = '확인', cancel = '취소', value = '' } = {}) {
+  return new Promise(res => {
+    const d = $('dlg'), inp = $('dlgInput');
+    $('dlgMsg').textContent = msg; $('dlgOk').textContent = ok;
+    $('dlgCancel').style.display = cancel ? '' : 'none'; $('dlgCancel').textContent = cancel || '';
+    inp.style.display = input ? '' : 'none'; inp.value = value;
+    const done = v => { d.classList.remove('on'); $('dlgOk').onclick = $('dlgCancel').onclick = null; res(v); };
+    $('dlgOk').onclick = () => done(input ? inp.value : true);
+    $('dlgCancel').onclick = () => done(input ? null : false);
+    d.classList.add('on'); (input ? inp : $('dlgOk')).focus();
+  });
+}
+const uiAlert = m => dialog(m, { cancel: null });
+const uiConfirm = m => dialog(m);
+const uiPrompt = m => dialog(m, { input: true });
+
+/* ================= 게시된 페이지(claude.ai)에서 쓰는 기능 =================
+   sample: Claude가 영수증 사진을 읽어요(API 키 불필요) / downloads: PDF 저장.
+   내 컴퓨터에서 파일로 열면 둘 다 없고, 그때는 API 키·무료 글자인식·인쇄 창을 써요. */
+const PF = { sample: null, images: false, downloads: null, onSite: !!(window.claude && window.claude.use), settled: false, why: '' };
+// claude.ai 페이지에서는 무료 글자인식(외부에서 글자 데이터를 받아와야 함)이 보안 규칙에 막혀요.
+// 그래서 Claude를 쓸 수 없으면 기다리게 두지 않고, 이유와 할 일을 바로 보여줘요.
+PF.ready = new Promise(done => {
+  if (!PF.onSite) { PF.settled = true; return done(); }
+  claude.use('sample').then(async s => {
+    if (!s) { PF.why = 'Claude 기능을 불러오지 못했어요 (claude.ai에 로그인했는지 확인해 주세요)'; return; }
+    PF.s = s;
+    try { const lim = await s.limits(); PF.images = !!lim.images; PF.web = !!lim.webSearch; } catch (e) { PF.images = false; }
+    if (PF.web) $('webWrap').style.display = 'block';
+    if (PF.images) PF.sample = s; else PF.why = '이 계정에서는 Claude 사진 읽기를 쓸 수 없어요';
+  }).catch(() => { PF.why = 'Claude 기능을 불러오지 못했어요'; })
+    .finally(() => { PF.settled = true; updateKeyBanner(); done(); });
+});
+if (PF.onSite) {
+  claude.use('downloads').then(d => { PF.downloads = d; });
+}
+
+/* ================= 설정 ================= */
+const SETTING_IDS = ['s_team','s_name','s_rank','s_card','s_kwanhang','s_foodDefault','s_key'];
+function loadSettings() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem('rcpt.settings') || '{}'); } catch (e) {}
+  SETTING_IDS.forEach(id => { if (saved[id]) $(id).value = saved[id]; });
+  S.settings = readSettings();
+}
+function readSettings() { const o = {}; SETTING_IDS.forEach(id => o[id] = $(id).value.trim()); return o; }
+function saveSettings(show) {
+  S.settings = readSettings();
+  localStorage.setItem('rcpt.settings', JSON.stringify(S.settings));
+  if (show) { $('savedHint').textContent = '저장했어요.'; setTimeout(() => $('savedHint').textContent = '', 2000); }
+  updateKeyBanner(); renderAll();
+}
+function updateKeyBanner() {
+  const b = $('keyBanner'), set = '<a href="#" onclick="go(\'settings\');return false">설정</a>';
+  $('sampleNote').style.display = PF.sample ? '' : 'none';
+  $('keyField').style.display = PF.sample || PF.onSite ? 'none' : ''; // claude.ai 페이지에서는 API 키 방식도 막혀요
+  // 처음 쓰는 사람: 내 정보부터 (증빙자료의 사용자·구분 칸에 들어가요)
+  const first = !S.settings.s_name ? `<b>처음 쓰시나요?</b> 먼저 ${set}에서 팀 · 이름 · 직급 · 법인카드 끝 4자리를 적어 주세요. 증빙자료의 사용자 · 구분 칸에 들어가요.<br>` : '';
+  let msg = '', bad = false;
+  if (PF.sample) msg = 'Claude가 영수증 사진을 읽어요. 처음 한 번 Claude 사용을 허용할지 물어봐요.';
+  else if (PF.onSite && !PF.settled) msg = 'Claude 연결을 준비하고 있어요…';
+  else if (PF.onSite) {
+    bad = true;
+    msg = `<b>이 화면에서는 Claude 영수증 읽기를 쓸 수 없어요.</b> ${esc(PF.why || '')}<br>claude.ai에 로그인한 뒤 새로 고침(F5)하고, 영수증을 올릴 때 뜨는 'Claude 사용 허용'을 눌러 주세요. 그동안은 영수증 사진을 보며 칸을 직접 채우면 돼요. (글자가 들어 있는 PDF 전자영수증은 그대로 읽어요)`;
+  }
+  else if (!S.settings.s_key) msg = `지금은 무료 글자인식으로 영수증을 읽어요. 정확도를 높이려면 ${set}에 Claude API 키를 넣어 주세요.`;
+  if (!first && !msg) { b.style.display = 'none'; return; }
+  b.className = 'banner ' + (first || bad ? 'warn' : 'info') + ' noprint'; b.style.display = 'block';
+  b.innerHTML = first + msg;
+}
+
+/* ================= 탭 ================= */
+function go(tab) {
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  document.querySelectorAll('section.tab').forEach(s => s.classList.toggle('active', s.id === 'tab-' + tab));
+  renderAll();
+  window.scrollTo(0, 0);
+}
+$('nav').addEventListener('click', e => { const b = e.target.closest('button'); if (b) go(b.dataset.tab); });
+
+/* ================= 업로드 ================= */
+const drop = $('drop');
+drop.addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; });
+['dragenter','dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave','drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => addFiles(e.dataTransfer.files));
+/* 붙여넣기 (Ctrl+V): ① 탭이면 영수증, ③ 탭이면 붙임 사진으로 넣어요.
+   글자 칸에 글자를 붙여 넣을 때는 끼어들지 않아요. */
+function clipFiles(dt) {
+  const out = [], seen = new Set();
+  [...(dt?.items || [])].forEach(it => { if (it.kind === 'file') { const f = it.getAsFile(); if (f && (f.type.startsWith('image/') || isPdf(f))) out.push(f); } });
+  if (!out.length) [...(dt?.files || [])].forEach(f => { if (f.type.startsWith('image/') || isPdf(f)) out.push(f); });
+  // 웹페이지에서 복사한 그림이 data: 주소로만 들어온 경우
+  if (!out.length) {
+    const html = dt?.getData?.('text/html') || '';
+    [...html.matchAll(/<img[^>]+src="(data:image\/[a-z+]+;base64,[^"]+)"/gi)].forEach(m => { if (!seen.has(m[1])) { seen.add(m[1]); out.push(dataUrlToFile(m[1])); } });
+  }
+  let n = 0;
+  return out.map(f => (f.name && f.name !== 'image.png') ? f : new File([f], `붙여넣은 이미지 ${++pasteSeq}.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, { type: f.type || 'image/png' }));
+}
+let pasteSeq = 0;
+function dataUrlToFile(u) {
+  const [h, b] = u.split(','), type = h.match(/data:([^;]+)/)[1], bin = atob(b), a = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+  return new File([a], 'image.png', { type });
+}
+function takePasted(files) {
+  if (!files.length) return false;
+  const tab = document.querySelector('section.tab.active')?.id;
+  if (tab === 'tab-report') { addPhotos(files.filter(f => f.type.startsWith('image/'))); return true; }
+  if (tab !== 'tab-receipts') go('receipts');
+  addFiles(files); return true;
+}
+window.addEventListener('paste', e => {
+  const files = clipFiles(e.clipboardData);
+  if (!files.length) return; // 글자만 붙여 넣으면 그대로 둬요
+  e.preventDefault(); takePasted(files);
+});
+$('pasteBtn').addEventListener('click', async e => {
+  e.stopPropagation();
+  try {
+    const items = await navigator.clipboard.read(), files = [];
+    for (const it of items) for (const t of it.types) if (t.startsWith('image/') || t === 'application/pdf') {
+      const blob = await it.getType(t); files.push(new File([blob], `붙여넣은 이미지 ${++pasteSeq}.${t === 'application/pdf' ? 'pdf' : (t.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, { type: t }));
+    }
+    if (!takePasted(files)) uiAlert('클립보드에 이미지가 없어요. 영수증을 캡처하거나 이미지를 복사한 뒤 다시 눌러 주세요.');
+  } catch (err) {
+    uiAlert('이 브라우저에서는 버튼으로 붙여 넣을 수 없어요. 화면을 한 번 누른 뒤 Ctrl+V(맥은 ⌘+V)를 눌러 주세요.');
+  }
+});
+
+/* ================= 업무협의 계획안 읽기 =================
+   HWP·HWPX·DOCX·PDF·TXT에서 글과 표를 읽어 결과보고 칸을 채워요.
+   계획안에 없는 칸은 Claude가 (가능하면 웹 검색으로) 채워요. 참석자 이름 같은 개인 정보는 검색에 쓰지 않아요. */
+const PLAN = { blocks: [], text: '', img: null, name: '' };
+async function readPlanFile(file) {
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  if (/^image\//.test(file.type)) return { blocks: [], img: await loadImage(file) };
+  if (ext === 'txt') return { blocks: (await file.text()).split(/\r?\n/).map(t => ({ t: 'p', text: t })) };
+  const buf = new Uint8Array(await file.arrayBuffer());
+  if (ext === 'hwp') return { blocks: await readHwp(buf) };
+  if (ext === 'hwpx') return { blocks: await readHwpx(buf) };
+  if (ext === 'docx') return { blocks: await readDocx(buf) };
+  if (ext === 'pdf') return { blocks: await readPdf(buf) };
+  throw new Error('HWP·HWPX·DOCX·PDF·TXT 파일이나 사진을 올려 주세요.');
+}
+async function readHwp(buf) {
+  if (!window.CFB) await loadScript('https://cdn.jsdelivr.net/npm/cfb@1.2.2/dist/cfb.min.js');
+  if (!window.pako) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js');
+  const cfb = CFB.read(buf, { type: 'array' });
+  const get = n => { const e = CFB.find(cfb, '/' + n) || CFB.find(cfb, n); return e && e.content ? new Uint8Array(e.content) : null; };
+  const hdr = get('FileHeader'); if (!hdr) throw new Error('한글(HWP) 파일이 아니에요.');
+  const dv0 = new DataView(hdr.buffer, hdr.byteOffset, hdr.byteLength);
+  if (dv0.getUint32(36, true) & 2) throw new Error('암호가 걸린 한글 파일은 읽을 수 없어요.');
+  const compressed = dv0.getUint32(36, true) & 1;
+  const blocks = [];
+  for (let n = 0; ; n++) {
+    let d = get('BodyText/Section' + n); if (!d) break;
+    if (compressed) d = pako.inflateRaw(d);
+    const dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
+    const stack = []; let i = 0;
+    while (i + 4 <= d.length) {
+      const h = dv.getUint32(i, true); i += 4;
+      const tag = h & 0x3FF, lv = (h >> 10) & 0x3FF; let sz = h >>> 20;
+      if (sz === 0xFFF) { sz = dv.getUint32(i, true); i += 4; }
+      const b = d.subarray(i, i + sz); i += sz;
+      if (tag === 66) { while (stack.length && stack[stack.length - 1].lv > lv) stack.pop(); }           // PARA_HEADER
+      else if (tag === 77 && b.length >= 8) {                                                            // TABLE
+        const bd = new DataView(b.buffer, b.byteOffset, b.byteLength);
+        const tb = { t: 'table', rows: bd.getUint16(4, true), cols: bd.getUint16(6, true), cells: [], lv };
+        if (stack.length) stack[stack.length - 1].nested = true; else blocks.push(tb);
+        stack.push(tb);
+      } else if (tag === 72 && stack.length && stack[stack.length - 1].lv === lv && b.length >= 16) {    // LIST_HEADER = 표의 칸
+        const bd = new DataView(b.buffer, b.byteOffset, b.byteLength), tb = stack[stack.length - 1];
+        tb.cells.push({ c: bd.getUint16(8, true), r: bd.getUint16(10, true), cs: bd.getUint16(12, true) || 1, rs: bd.getUint16(14, true) || 1, text: '' });
+      } else if (tag === 67) {                                                                           // PARA_TEXT
+        const t = hwpText(b); if (!t.trim()) continue;
+        const top = stack[0];   // 표 안의 표는 바깥 표의 칸에 글자만 모아요
+        if (top) { if (top.cells.length) { const c = top.cells[top.cells.length - 1]; c.text += (c.text ? '\n' : '') + t.trim(); } }
+        else blocks.push({ t: 'p', text: t });
+      }
+    }
+  }
+  return blocks;
+}
+function hwpText(b) {
+  let s = '';
+  for (let i = 0; i + 1 < b.length;) {
+    const c = b[i] | (b[i + 1] << 8);
+    if (c < 32) {
+      if ([0, 10, 13, 24, 25, 26, 27, 28, 29, 30, 31].includes(c)) { if (c === 10) s += '\n'; if (c === 30 || c === 31) s += ' '; i += 2; }
+      else { if (c === 9) s += '\t'; i += 16; }
+    } else { s += String.fromCharCode(c); i += 2; }
+  }
+  return s;
+}
+async function readHwpx(buf) {
+  if (!window.JSZip) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+  const zip = await JSZip.loadAsync(buf);
+  const names = Object.keys(zip.files).filter(n => /^Contents\/section\d+\.xml$/i.test(n)).sort((a, b) => parseInt(a.match(/\d+/)) - parseInt(b.match(/\d+/)));
+  const blocks = [];
+  for (const n of names) {
+    const doc = new DOMParser().parseFromString(await zip.file(n).async('string'), 'application/xml');
+    const txt = el => [...el.getElementsByTagNameNS('*', 't')].map(t => t.textContent).join('');
+    const walk = el => {
+      for (const ch of el.children) {
+        const ln = ch.localName;
+        if (ln === 'tbl') {
+          const tb = { t: 'table', cells: [] };
+          [...ch.getElementsByTagNameNS('*', 'tc')].filter(tc => tc.closest('tbl') === ch || tc.parentElement?.parentElement === ch).forEach(tc => {
+            const ad = tc.getElementsByTagNameNS('*', 'cellAddr')[0], sp = tc.getElementsByTagNameNS('*', 'cellSpan')[0];
+            tb.cells.push({ c: +(ad?.getAttribute('colAddr') || 0), r: +(ad?.getAttribute('rowAddr') || 0), cs: +(sp?.getAttribute('colSpan') || 1), rs: +(sp?.getAttribute('rowSpan') || 1),
+              text: [...tc.getElementsByTagNameNS('*', 'p')].map(txt).filter(s => s.trim()).join('\n') });
+          });
+          blocks.push(tb);
+        } else if (ln === 'p') {
+          const own = [...ch.childNodes].filter(x => x.nodeType === 1);
+          const hasTbl = ch.getElementsByTagNameNS('*', 'tbl').length;
+          if (hasTbl) { // 문단 안에 표가 들어 있는 경우: 표 앞 글자 + 표
+            const t = [...ch.getElementsByTagNameNS('*', 't')].filter(t => !t.closest('tbl')).map(t => t.textContent).join('');
+            if (t.trim()) blocks.push({ t: 'p', text: t });
+            own.forEach(walk);
+          } else { const t = txt(ch); if (t.trim()) blocks.push({ t: 'p', text: t }); }
+        } else walk(ch);
+      }
+    };
+    walk(doc.documentElement);
+  }
+  return blocks;
+}
+async function readDocx(buf) {
+  if (!window.JSZip) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+  const zip = await JSZip.loadAsync(buf);
+  const doc = new DOMParser().parseFromString(await zip.file('word/document.xml').async('string'), 'application/xml');
+  const body = doc.getElementsByTagNameNS('*', 'body')[0], blocks = [];
+  const ptxt = p => [...p.getElementsByTagNameNS('*', 't')].map(t => t.textContent).join('');
+  for (const el of body.children) {
+    if (el.localName === 'p') blocks.push({ t: 'p', text: ptxt(el) });
+    else if (el.localName === 'tbl') {
+      const tb = { t: 'table', cells: [] };
+      [...el.children].filter(x => x.localName === 'tr').forEach((tr, r) => {
+        let c = 0;
+        [...tr.children].filter(x => x.localName === 'tc').forEach(tc => {
+          const gs = +(tc.getElementsByTagNameNS('*', 'gridSpan')[0]?.getAttribute('w:val') || 1);
+          const vm = tc.getElementsByTagNameNS('*', 'vMerge')[0];
+          const text = [...tc.children].filter(x => x.localName === 'p').map(ptxt).filter(Boolean).join('\n');
+          if (vm && vm.getAttribute('w:val') !== 'restart') { const up = tb.cells.find(x => x.c === c && x.r + x.rs === r); if (up) up.rs++; }
+          else tb.cells.push({ r, c, cs: gs, rs: 1, text });
+          c += gs;
+        });
+      });
+      blocks.push(tb);
+    }
+  }
+  return blocks;
+}
+async function readPdf(buf) {
+  await loadPdfJs();
+  const pdf = await pdfjsLib.getDocument({ data: buf }).promise, blocks = [];
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const tc = await (await pdf.getPage(p)).getTextContent();
+    let line = '', lastY = null;
+    tc.items.forEach(it => {
+      const y = Math.round(it.transform[5]);
+      if (lastY !== null && Math.abs(y - lastY) > 3) { blocks.push({ t: 'p', text: line }); line = ''; }
+      line += (line && !line.endsWith(' ') && it.str && lastY === y ? ' ' : '') + it.str; lastY = y;
+    });
+    if (line) blocks.push({ t: 'p', text: line });
+  }
+  return blocks;
+}
+// 표를 행·열 배열로 펴요. 합친 칸은 아래·옆 칸에도 같은 글자를 넣어요.
+function tableGrid(tb) {
+  const g = [];
+  tb.cells.forEach(c => { for (let r = c.r; r < c.r + c.rs; r++) for (let k = c.c; k < c.c + c.cs; k++) { (g[r] = g[r] || [])[k] = c.text.trim(); } });
+  return g.map(r => r ? [...r].map(x => x || '') : []).filter(r => r.some(Boolean));
+}
+function blocksToText(blocks, noPeople) {
+  // noPeople: 성함·소속 표(참석자 명단)는 빼요. Claude에게 보낼 때 이름이 나가지 않게
+  return blocks.filter(b => !(noPeople && b.t === 'table' && /성함|성명|이름/.test((tableGrid(b)[0] || []).join('')))).map(b => b.t === 'p' ? b.text : tableGrid(b).map(r => '| ' + r.map(x => x.replace(/\n/g, ' ')).join(' | ') + ' |').join('\n')).filter(s => s.trim()).join('\n');
+}
+
+// 계획안 구조(□ 제목, ㅇ (행 사 명) …, 표)를 그대로 읽어 칸을 채워요
+function parsePlan(blocks) {
+  const out = {}; let sec = '', day = '';
+  const push = (k, v) => { v = String(v).trim(); if (v) out[k] = (out[k] ? out[k] + '\n' : '') + v; };
+  const strip = s => s.replace(/^\s*[ㅇ○o•·◦\-–]\s*/, '').trim();
+  const SEC = [[/추진목적|목적|추진배경|배경/, 'purpose'], [/행사개요|개요/, 'overview'], [/세부일정|추진일정|일정/, 'sched'], [/논의결과|주요결과|결과/, 'result'], [/시사점/, 'implic'], [/향후|추진방향|후속/, 'next'], [/소요예산|예산/, 'budget'], [/주요내용|내용/, 'content']];
+  const LAB = [[/^행사명|^명칭|^회의명/, 'r_event'], [/^주제/, 'r_theme'], [/^일시|^기간|^일정/, 'r_when'], [/^장소/, 'r_where'], [/^참석|^대상|^참여/, 'r_who'], [/^주요내용|^내용/, 'content']];
+  let titleDone = false, inContent = false;
+  for (const b of blocks) {
+    if (b.t === 'table') {
+      const g = tableGrid(b); if (!g.length) continue;
+      const head = g[0].join(' ').replace(/\s/g, '');
+      if (!titleDone && g.length === 1 && g[0].length <= 2 && /[가-힣]{4,}/.test(g[0].join(''))) {
+        const ls = g[0].filter(Boolean)[0].split('\n').map(s => s.trim()).filter(Boolean);
+        const suf = ls.length > 1 && /계획|보고|\(안\)|결과/.test(ls[ls.length - 1]) ? ls.pop() : '';
+        out.r_title = ls.join(' '); out.suffix = suf; titleDone = true; continue;
+      }
+      if (/성함|성명|이름/.test(head) && /소속|기관/.test(head)) {
+        const hi = g[0].map(x => x.replace(/\s/g, '')), ni = hi.findIndex(x => /성함|성명|이름/.test(x)), oi = hi.findIndex(x => /소속|기관/.test(x));
+        const ri = hi.findIndex(x => /역할/.test(x));
+        g.slice(1).forEach(r => {
+          const grp = (r[0] || '').replace(/\s*\d+\s*명$/, '').replace(/\n/g, ' ');
+          const role = ri >= 0 && ri + 1 < ni && r[ri + 1] !== r[ri] ? r[ri + 1] : (ni > 1 ? r[ni - 1] : '');
+          const cl = s => (s || '').replace(/\n/g, ' ').replace(/,/g, '·');
+          if (r[ni]) push('r_people', [cl(grp), cl(role === r[0] ? '' : role), cl(r[ni]), cl(r[oi])].join(', '));
+        });
+        continue;
+      }
+      if (/시간/.test(head) && /내용|장소/.test(head)) {
+        if (day) push('r_sched', '# ' + day); day = '';
+        const hi = g[0].map(x => x.replace(/\s/g, '')), f = re => hi.findIndex(x => re.test(x));
+        const ti = f(/시간/), pi = f(/장소/), ci = f(/내용/); let bi = f(/비고/);
+        if (bi < 0) bi = hi.findIndex((x, k) => k > Math.max(ti, pi, ci)); // 비고 제목이 빈 칸인 표
+        g.slice(1).forEach(r => push('r_sched', [r[ti], pi >= 0 ? r[pi] : '', r[ci], bi >= 0 ? r[bi] : ''].map(x => (x || '').replace(/\n/g, ' ').replace(/,/g, '·')).join(', ')));
+        continue;
+      }
+      continue;
+    }
+    const raw = b.text.replace(/\s+$/, ''); const t = raw.trim(); if (!t) continue;
+    if (/^□/.test(t)) {
+      const name = t.replace(/^□\s*/, '').replace(/\s/g, '');
+      sec = (SEC.find(([re]) => re.test(name)) || [, 'other'])[1]; inContent = sec === 'content'; day = '';
+      continue;
+    }
+    if (!titleDone && !sec && /[가-힣]{4,}/.test(t) && !/^</.test(t)) {
+      const m = t.match(/^(.*?)\s*((?:수정\s*)?(?:계획\s*\(?안\)?|계획|결과\s*보고))$/);
+      out.r_title = m && m[1] ? m[1] : t; if (m && m[1]) out.suffix = m[2]; titleDone = true; continue;
+    }
+    if (!sec) continue;
+    if (sec === 'purpose') push('r_purpose', strip(t));
+    else if (sec === 'overview') {
+      const m = t.match(/^[ㅇ○o•·]?\s*\(([^)]+)\)\s*(.*)$/);
+      if (m) {
+        const lab = m[1].replace(/[\s　]/g, ''), key = (LAB.find(([re]) => re.test(lab)) || [, ''])[1];
+        inContent = key === 'content';
+        if (key && key !== 'content') out[key] = m[2].trim(); else if (key === 'content' && m[2].trim()) push('r_content', m[2]);
+      } else if (inContent && /^[-–·]/.test(t)) push('r_content', strip(t));
+      else if (/^[-–]/.test(t) && out.r_who && !inContent) {} // 참석대상 보충 설명은 건너뛰어요
+    } else if (sec === 'content') push('r_content', strip(t));
+    else if (sec === 'sched') { if (/^[ㅇ○o]/.test(t)) day = strip(t); }
+    else if (sec === 'result') push('r_result', /^※/.test(t) ? t : /^[ㅇ○o\-]/.test(t) ? strip(t) : '# ' + t.replace(/^[^가-힣A-Za-z0-9(]+/, ''));
+    else if (sec === 'implic') push('r_implic', strip(t));
+    else if (sec === 'next') push('r_next', strip(t));
+  }
+  return out;
+}
+
+const PLAN_SCHEMA = {
+  type: 'object', additionalProperties: false,
+  required: ['title', 'event', 'theme', 'when', 'where', 'who', 'purpose', 'content', 'next', 'filled_from_web', 'sources'],
+  properties: {
+    title: { type: 'string' }, event: { type: 'string' }, theme: { type: 'string' }, when: { type: 'string' }, where: { type: 'string' }, who: { type: 'string' },
+    purpose: { type: 'array', items: { type: 'string' } }, content: { type: 'array', items: { type: 'string' } }, next: { type: 'array', items: { type: 'string' } },
+    filled_from_web: { type: 'array', items: { type: 'string' } },
+    sources: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['title', 'url'], properties: { title: { type: 'string' }, url: { type: 'string' } } } },
+  },
+};
+const PLAN_KEYS = { title: 'r_title', event: 'r_event', theme: 'r_theme', when: 'r_when', where: 'r_where', who: 'r_who', purpose: 'r_purpose', content: 'r_content', next: 'r_next' };
+const PLAN_LABEL = { r_title: '사업명', r_event: '행사명', r_theme: '주제', r_when: '일시', r_where: '장소', r_who: '참석대상', r_purpose: '추진목적', r_content: '주요내용', r_people: '참석자 명단', r_sched: '세부일정', r_result: '주요논의 결과', r_implic: '정책적 시사점', r_next: '향후 추진방향' };
+
+async function onPlanFile(file) {
+  if (!file) return;
+  const st = $('planStatus'); $('planSources').innerHTML = '';
+  st.textContent = `'${file.name}' 읽는 중…`;
+  let res;
+  try { res = await readPlanFile(file); }
+  catch (e) { st.textContent = '계획안을 읽지 못했어요: ' + (e.message || e); return; }
+  PLAN.blocks = res.blocks; PLAN.img = res.img || null; PLAN.name = file.name; PLAN.text = blocksToText(res.blocks);
+  $('planText').textContent = PLAN.text || '(사진이라 글자는 Claude가 읽어요)'; $('planTextBox').style.display = '';
+  const parsed = parsePlan(PLAN.blocks);
+  const filled = Object.keys(R_IDS.reduce((o, id) => (($(id).value.trim()) && (o[id] = 1), o), {})).filter(id => !['r_suffix', 'r_date'].includes(id));
+  let overwrite = false;
+  if (filled.length) overwrite = await dialog(`결과보고에 이미 적힌 칸이 ${filled.length}개 있어요. 계획안 내용으로 바꿀까요?`, { ok: '모두 바꾸기', cancel: '빈 칸만 채우기' });
+  const set = (id, val) => { if (val && (overwrite || !$(id).value.trim())) { $(id).value = val; return true; } return false; };
+  const got = [];
+  for (const id of ['r_title', 'r_event', 'r_theme', 'r_when', 'r_where', 'r_who', 'r_purpose', 'r_people', 'r_content', 'r_sched', 'r_result', 'r_implic', 'r_next'])
+    if (set(id, parsed[id])) got.push(PLAN_LABEL[id]);
+  if (parsed.suffix && /계획|\(안\)/.test(parsed.suffix)) $('r_suffix').value = '결과보고';
+  if (!$('r_date').value) $('r_date').value = new Date().toISOString().slice(0, 10);
+  saveReport(); renderReport();
+  st.textContent = got.length ? `계획안에서 ${got.join(', ')} 칸을 채웠어요.` : '계획안에서 바로 넣을 수 있는 칸을 찾지 못했어요.';
+  await fillMissingWithClaude(got);
+}
+async function fillMissingWithClaude(got) {
+  const st = $('planStatus');
+  const empty = Object.values(PLAN_KEYS).filter(id => !$(id).value.trim());
+  const canAsk = PF.s || S.settings.s_key;
+  if (!empty.length || !canAsk) {
+    if (empty.length) st.textContent += ` 빈 칸(${empty.map(id => PLAN_LABEL[id]).join(', ')})은 직접 채우거나, Claude를 쓸 수 있을 때 다시 올려 주세요.`;
+    return;
+  }
+  const web = PF.web && $('planWeb').checked;
+  st.textContent += ` 남은 칸(${empty.map(id => PLAN_LABEL[id]).join(', ')})을 Claude가 ${web ? '웹에서 찾아 ' : ''}채우는 중이에요… (1분쯤)`;
+  // 검색으로 나갈 수 있는 정보는 행사 이름·주제·장소·일시·기관 정도로만 줄여요 (참석자 이름 제외)
+  const pub = ['r_title', 'r_event', 'r_theme', 'r_when', 'r_where', 'r_who'].map(id => `${PLAN_LABEL[id]}: ${$(id).value.trim()}`).join('\n');
+  const orgs = [...new Set(lines('r_people').map(l => (l.split(/\s*,\s*/)[3] || '').replace(/\s*(팀장|매니저|센터장|대표|이사장|사무총장|팀원|과장|주무관|연구원)$/, '').trim()).filter(Boolean))].slice(0, 12).join(', ');
+  const body = blocksToText(PLAN.blocks, true);
+  const planBody = body ? `\n[계획안 본문 (참석자 명단 제외)]\n${body.slice(0, 15000)}` : '';
+  const ask = `청년재단(재단법인) 내부 결과보고서의 빈 칸을 채워 주세요. 개조식 공문체로, 문장 끝은 "~ 모색", "~ 발굴", "~ 논의"처럼 명사형으로 써요.
+지금 적힌 내용:
+${pub}
+${orgs ? `관련 기관: ${orgs}\n` : ''}
+비어 있는 칸: ${empty.map(id => PLAN_LABEL[id]).join(', ')}
+규칙:
+- 비어 있는 칸만 채우고, 이미 적힌 칸은 빈 문자열("")이나 빈 배열로 두세요.
+- 추진목적은 2개, 주요내용은 3~4개 항목으로 써요. 향후 추진방향은 "(소제목) 내용" 모양으로 2~4개.
+- ${web ? '계획안 본문을 먼저 보고, 부족한 내용은 웹에서 행사·기관·지역 정책의 공개 자료를 찾아 근거로 쓰고, 참고한 페이지를 sources에 제목과 주소로 넣어요. 웹에서 찾은 내용으로 채운 칸 이름은 filled_from_web에 넣어요.' : '계획안 본문에 있는 내용을 우선 쓰고, 근거가 없으면 일반적인 표현으로 짧게 써요. sources와 filled_from_web은 빈 배열로 두세요.'}
+- 회의에서 실제로 나온 의견·성과·숫자·사람 이름은 지어내지 마세요.${planBody}
+
+다른 말 없이 이 모양의 JSON 하나만 답해 주세요:
+{"title":"","event":"","theme":"","when":"","where":"","who":"","purpose":[""],"content":[""],"next":[""],"filled_from_web":[""],"sources":[{"title":"","url":""}]}`;
+  try {
+    let d;
+    if (PF.s) {
+      const opts = {}; if (web) opts.webSearch = true;
+      if (PLAN.img && PF.images) opts.images = [dataUrlToBlob(PLAN.img)];
+      d = await PF.s.json(ask, opts);
+    } else {
+      const content = [{ type: 'text', text: ask }];
+      if (PLAN.img) content.unshift({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: PLAN.img.split(',')[1] } });
+      d = await askClaudeJSON(content, PLAN_SCHEMA);
+    }
+    const arr = v => Array.isArray(v) ? v.map(String).map(s => s.trim()).filter(Boolean) : [];
+    const put = [];
+    for (const [k, id] of Object.entries(PLAN_KEYS)) {
+      if ($(id).value.trim()) continue;
+      const val = Array.isArray(d[k]) ? arr(d[k]).join('\n') : String(d[k] || '').trim();
+      if (val) { $(id).value = val; put.push(PLAN_LABEL[id]); }
+    }
+    saveReport(); renderReport();
+    const webList = arr(d.filled_from_web);
+    st.textContent = (got.length ? `계획안에서 ${got.join(', ')} 칸을 채웠어요. ` : '') +
+      (put.length ? `Claude가 ${put.join(', ')} 칸을 채웠어요${web ? ' (웹 검색 참고)' : ''}. 사실과 맞는지 꼭 확인해 주세요.` : 'Claude가 더 채울 내용을 찾지 못했어요.');
+    const src = (Array.isArray(d.sources) ? d.sources : []).filter(s => /^https?:\/\//.test(s?.url || ''));
+    const box = $('planSources'); box.innerHTML = '';
+    if (web && (webList.length || src.length)) {
+      const h = document.createElement('div'); h.className = 'hint'; h.textContent = '웹에서 찾아 채운 칸: ' + (webList.join(', ') || put.join(', ')); box.appendChild(h);
+      src.slice(0, 8).forEach(s => { const a = document.createElement('a'); a.href = s.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = '· ' + (s.title || s.url); a.style.display = 'block'; box.appendChild(a); });
+    }
+  } catch (e) {
+    st.textContent += ' — Claude로 채우지 못했어요: ' + (e.code === 'not_granted' ? 'Claude 사용을 허용하지 않았어요' : (e.message || e.code));
+  }
+}
+
+const pd = $('planDrop');
+pd.addEventListener('click', () => $('planFile').click());
+$('planFile').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; onPlanFile(f); });
+['dragenter','dragover'].forEach(t => pd.addEventListener(t, e => { e.preventDefault(); e.stopPropagation(); pd.classList.add('over'); }));
+['dragleave','drop'].forEach(t => pd.addEventListener(t, e => { e.preventDefault(); e.stopPropagation(); pd.classList.remove('over'); }));
+pd.addEventListener('drop', e => onPlanFile(e.dataTransfer.files[0]));
+
+/* 붙임 사진 */
+let PHOTOS = []; try { PHOTOS = JSON.parse(localStorage.getItem('rcpt.photos') || '[]'); } catch (e) {}
+const savePhotos = () => { try { localStorage.setItem('rcpt.photos', JSON.stringify(PHOTOS)); } catch (e) { uiAlert('사진이 많아 브라우저에 다 저장하지 못했어요. 지금 화면에서는 그대로 쓸 수 있어요.'); } };
+function renderPhotos() {
+  $('photoList').innerHTML = PHOTOS.map((p, i) => `<div class="ph"><img src="${p.img}" alt=""><input data-i="${i}" value="${esc(p.cap)}" placeholder="예) 12월 6일 (일) 지역청년 간담회"><button class="btn sm danger" type="button" data-del="${i}">빼기</button></div>`).join('');
+}
+$('photoList').addEventListener('input', e => { const i = e.target.dataset.i; if (i != null) { PHOTOS[i].cap = e.target.value; savePhotos(); renderReport(); } });
+$('photoList').addEventListener('click', e => { const i = e.target.dataset.del; if (i != null) { PHOTOS.splice(+i, 1); savePhotos(); renderPhotos(); renderReport(); } });
+async function addPhotos(fs) {
+  for (const f of fs) { try { PHOTOS.push({ img: await loadImage(f), cap: '' }); } catch (err) { uiAlert(err.message); } }
+  savePhotos(); renderPhotos(); renderReport();
+}
+$('photoFile').addEventListener('change', e => { const fs = [...e.target.files]; e.target.value = ''; addPhotos(fs); });
+
+function loadImage(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const max = 1600, sc = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      res(c.toDataURL('image/jpeg', 0.9));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('이미지를 열 수 없어요 (HEIC 사진은 JPG로 바꿔서 올려 주세요)')); };
+    img.src = url;
+  });
+}
+
+/* 같은 파일 막기: 파일 내용으로 지문(해시)을 만들어, 이미 올린 영수증과 같으면 올리지 않아요.
+   파일 이름이 달라도 내용이 같으면 같은 파일로 봐요. 영수증을 지우면 다시 올릴 수 있어요. */
+async function fileHash(f) {
+  const buf = await f.arrayBuffer();
+  try { if (crypto?.subtle) return [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map(b => b.toString(16).padStart(2, '0')).join(''); } catch (e) {}
+  const a = new Uint8Array(buf); let h1 = 0x811c9dc5, h2 = 0x01000193; // 예비: FNV 해시 두 개
+  for (let i = 0; i < a.length; i++) { h1 = Math.imul(h1 ^ a[i], 16777619); h2 = Math.imul(h2 ^ a[i], 2246822519); }
+  return `${a.length}-${(h1 >>> 0).toString(16)}-${(h2 >>> 0).toString(16)}`;
+}
+const sameFile = h => S.receipts.find(x => x.hash && (x.hash === h || x.hash.startsWith(h + ':')));
+async function addFiles(fileList) {
+  const files = [...fileList]; // 입력창을 비우면 FileList도 비워지므로 먼저 복사해요
+  // 먼저 전부 확인해서 같은 파일은 빼고, 한 번에 알려줘요 (한 번에 고른 파일끼리 같은 것도 걸러요)
+  const dup = [], todo = [], seen = new Map();
+  for (const f of files) {
+    const h = await fileHash(f).catch(() => '');
+    const hit = h && sameFile(h);
+    if (hit) dup.push(`· ${f.name} → 이미 올린 #${hit.id} ${hit.merchant || hit.fileName}`);
+    else if (h && seen.has(h)) dup.push(`· ${f.name} → 함께 고른 ${seen.get(h)}`);
+    else { if (h) seen.set(h, f.name); todo.push([f, h]); }
+  }
+  if (dup.length) uiAlert(`같은 영수증 파일이 이미 있어서 올리지 않았어요.\n${dup.join('\n')}\n\n다시 올리려면 먼저 기존 영수증을 지워 주세요.`);
+  for (const [f, h] of todo) {
+    if (isPdf(f)) { await addPdf(f, h); continue; }
+    if (!f.type.startsWith('image/')) { uiAlert(`${f.name}: 사진(JPG/PNG)이나 PDF 파일만 올릴 수 있어요.`); continue; }
+    const r = { id: seq++, fileName: f.name, hash: h, img: '', status: '사진 여는 중', busy: true,
+      date: '', time: '', merchant: '', amount: 0, items: '', purpose: '', people: '', partner: '', cat: '', payType: '카드', raw: '', label: '', note: '' };
+    S.receipts.push(r); renderReceipts();
+    try {
+      r.img = await loadImage(f);
+      renderReceipts();
+      await readReceipt(r);
+    } catch (e) {
+      r.status = '읽기 실패: ' + (e?.message || String(e) || '알 수 없는 오류') + ' · 내용을 직접 넣어 주세요'; r.err = true;
+    }
+    r.busy = false;
+    if (!r.cat) r.cat = classify(r);
+    renderReceipts();
+  }
+}
+
+/* PDF 영수증: 한 쪽을 영수증 한 장으로 다뤄요.
+   쪽마다 그림으로 바꾸고(흰 여백은 잘라요), PDF 안에 글자 정보가 있으면 함께 꺼내 둬요. */
+const isPdf = f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+async function loadPdfJs() {
+  if (window.pdfjsLib) return;
+  await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+}
+function trimWhite(c) {
+  const g = c.getContext('2d'), { width: w, height: h } = c, d = g.getImageData(0, 0, w, h).data;
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) {
+    const i = (y * w + x) * 4; if (d[i] < 235 || d[i + 1] < 235 || d[i + 2] < 235) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  }
+  if (x1 < 0) return null; // 빈 쪽
+  const pad = 24; x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(w, x1 + pad); y1 = Math.min(h, y1 + pad);
+  const o = document.createElement('canvas'); o.width = x1 - x0; o.height = y1 - y0;
+  const og = o.getContext('2d'); og.fillStyle = '#fff'; og.fillRect(0, 0, o.width, o.height); og.drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
+  return o;
+}
+async function addPdf(f, h = '') {
+  let pdf;
+  try { await loadPdfJs(); pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise; }
+  catch (e) { uiAlert(`${f.name}: PDF를 열지 못했어요. ${e.name === 'PasswordException' ? '암호가 걸린 PDF예요.' : (e.message || '')}`); return; }
+  const max = Math.min(pdf.numPages, 30);
+  if (pdf.numPages > 30) uiAlert(`${f.name}: 앞쪽 30쪽만 읽어요.`);
+  for (let n = 1; n <= max; n++) {
+    const r = { id: seq++, fileName: pdf.numPages > 1 ? `${f.name} (${n}쪽)` : f.name, hash: h ? `${h}:${n}` : '', img: '', status: 'PDF 여는 중', busy: true,
+      date: '', time: '', merchant: '', amount: 0, items: '', purpose: '', people: '', partner: '', cat: '', payType: '카드', raw: '', label: '', note: '' };
+    S.receipts.push(r); renderReceipts();
+    try {
+      const page = await pdf.getPage(n), vp0 = page.getViewport({ scale: 1 });
+      const vp = page.getViewport({ scale: Math.min(4, 2000 / Math.max(vp0.width, vp0.height)) });
+      const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      await page.render({ canvasContext: g, viewport: vp }).promise;
+      // 글자 정보: 같은 줄(y)끼리 모아 위에서 아래로
+      const tc = await page.getTextContent(), rows = new Map();
+      tc.items.forEach(it => { if (!it.str.trim()) return; const y = Math.round(it.transform[5] / 3) * 3; (rows.get(y) || rows.set(y, []).get(y)).push([it.transform[4], it.str]); });
+      r.pdfText = [...rows.entries()].sort((a, b) => b[0] - a[0]).map(([, xs]) => xs.sort((a, b) => a[0] - b[0]).map(x => x[1]).join(' ')).join('\n');
+      const t = trimWhite(c);
+      if (!t && !r.pdfText.trim()) { S.receipts.splice(S.receipts.indexOf(r), 1); renderReceipts(); continue; } // 빈 쪽은 건너뛰어요
+      const src = t || c, sc = Math.min(1, 1600 / Math.max(src.width, src.height));
+      const o = document.createElement('canvas'); o.width = Math.round(src.width * sc); o.height = Math.round(src.height * sc);
+      const og = o.getContext('2d'); og.fillStyle = '#fff'; og.fillRect(0, 0, o.width, o.height); og.drawImage(src, 0, 0, o.width, o.height);
+      r.img = o.toDataURL('image/jpeg', 0.9);
+      renderReceipts();
+      await readReceipt(r);
+    } catch (e) { r.status = '읽기 실패: ' + (e?.message || String(e) || '알 수 없는 오류') + ' · 내용을 직접 넣어 주세요'; r.err = true; }
+    r.busy = false;
+    if (!r.cat) r.cat = classify(r);
+    renderReceipts();
+  }
+}
+
+/* ================= 영수증 읽기 ================= */
+async function readReceipt(r) {
+  // 사용량 아끼기 ①: 카드사 전자영수증처럼 글자가 들어 있는 PDF는 날짜·금액이 읽히면 Claude를 부르지 않아요
+  if (r.pdfText && /\d{1,3}(,\d{3})+|\d{4}[.\-/]\d{1,2}/.test(r.pdfText)) {
+    const got = parseReceiptText(r.pdfText);
+    if (got.amount && got.date) { Object.assign(r, got); r.status = 'PDF 글자로 읽음 (Claude 사용량 안 씀) · 내용을 확인해 주세요'; r.catBy = ''; return; }
+  }
+  if (PF.onSite && !PF.settled) {
+    r.status = 'Claude 준비 중…'; renderReceipts();
+    await Promise.race([PF.ready, new Promise(res => setTimeout(res, 20000))]);
+    if (!PF.settled && !PF.why) PF.why = 'Claude 연결이 늦어지고 있어요. 잠시 뒤 \'다시 읽기\'를 눌러 주세요';
+  }
+  if (PF.sample) {
+    try { r.status = 'Claude가 읽는 중… (10~40초)'; renderReceipts(); await readWithSample(r); r.status = 'Claude로 읽음 · 내용을 확인해 주세요'; return; }
+    catch (e) {
+      console.warn(e);
+      r.claudeErr = e.code === 'not_granted' ? 'Claude 사용을 허용하지 않았어요 (\'다시 읽기\'를 누르면 다시 물어봐요)' : e.code === 'rate_limited' ? 'Claude 사용량이 많아요. 잠시 뒤 \'다시 읽기\'를 눌러 주세요' : (e.message || e.code);
+      if (['sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed', 'images_unavailable'].includes(e.code)) { PF.sample = null; PF.why = r.claudeErr; updateKeyBanner(); }
+      r.status = 'Claude 실패 → 무료 글자인식으로 읽는 중…'; renderReceipts();
+    }
+  } else if (S.settings.s_key) {
+    try { r.status = 'Claude가 읽는 중…'; renderReceipts(); await readWithClaude(r); r.status = 'Claude로 읽음'; return; }
+    catch (e) { console.warn(e); r.status = 'Claude 실패 → 무료 글자인식으로 읽는 중…'; renderReceipts(); r.claudeErr = e.message; }
+  } else { r.status = '글자인식 중… (처음엔 30초쯤 걸려요)'; renderReceipts(); }
+  // PDF 안에 글자 정보가 있으면 글자인식 없이 그대로 읽어요 (더 정확해요)
+  if (r.pdfText && /\d{1,3}(,\d{3})+|\d{4}[.\-/]\d{1,2}/.test(r.pdfText)) {
+    Object.assign(r, parseReceiptText(r.pdfText));
+    if (r.amount || r.date) { r.status = 'PDF 글자로 읽음 · 내용을 확인해 주세요' + (r.claudeErr ? ` (Claude 오류: ${r.claudeErr})` : ''); r.catBy = ''; return; }
+  }
+  if (PF.onSite) {
+    // claude.ai 페이지에서는 무료 글자인식을 쓸 수 없어요 → 바로 직접 입력 안내
+    r.status = '직접 입력해 주세요 · ' + (r.claudeErr || PF.why || 'Claude로 읽지 못했어요'); r.err = true; r.catBy = '';
+    return;
+  }
+  await Promise.race([readWithTesseract(r), new Promise((_, rej) => setTimeout(() => rej(new Error('글자인식이 너무 오래 걸려요. 인터넷 연결을 확인하거나 내용을 직접 넣어 주세요')), 120000))]);
+  r.status = '무료 글자인식으로 읽음 · 내용을 꼭 확인해 주세요' + (r.claudeErr ? ` (Claude 오류: ${r.claudeErr})` : '');
+  r.catBy = '';
+}
+
+let anthropicMod = null;
+async function claudeClient() {
+  if (!anthropicMod) anthropicMod = await import('https://esm.sh/@anthropic-ai/sdk');
+  const Anthropic = anthropicMod.default;
+  // 이 파일은 사용자 본인 PC에서만 열고, 키도 본인 것이므로 브라우저 직접 호출을 허용해요.
+  return new Anthropic({ apiKey: S.settings.s_key, dangerouslyAllowBrowser: true });
+}
+
+async function askClaudeJSON(content, schema) {
+  const client = await claudeClient();
+  const res = await client.beta.messages.create({
+    model: 'claude-opus-5-5',
+    max_tokens: 16000,
+    betas: ['server-side-fallback-2026-07-01'],
+    fallbacks: 'default',
+    output_config: { effort: 'medium', format: { type: 'json_schema', schema } },
+    messages: [{ role: 'user', content }],
+  });
+  if (res.stop_reason === 'refusal') throw new Error('요청이 거절됐어요');
+  if (res.stop_reason === 'max_tokens') throw new Error('응답이 너무 길어 잘렸어요');
+  const t = res.content.find(b => b.type === 'text');
+  if (!t) throw new Error('응답이 비어 있어요');
+  return JSON.parse(t.text);
+}
+
+const RECEIPT_SCHEMA = {
+  type: 'object', additionalProperties: false,
+  required: ['date','time','merchant','merchant_type','total','items','card_last4','pay_type','suggested_purpose','category','raw_text'],
+  properties: {
+    date: { type: 'string', description: 'YYYY-MM-DD, 모르면 빈 문자열' },
+    time: { type: 'string', description: 'HH:MM, 모르면 빈 문자열' },
+    merchant: { type: 'string', description: '가맹점(상호)명' },
+    merchant_type: { type: 'string', description: '업종 (예: 카페, 한식당, 문구점, 호텔, 주점)' },
+    total: { type: 'integer', description: '실제 결제(승인) 금액, 원 단위 정수' },
+    items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['name','qty','amount'],
+      properties: { name: { type: 'string' }, qty: { type: 'integer' }, amount: { type: 'integer' } } } },
+    card_last4: { type: 'string' },
+    pay_type: { type: 'string', enum: ['카드', '현금'] },
+    suggested_purpose: { type: 'string', description: '품목으로 짐작한 짧은 지출목적 (예: 회의 다과, 행사 현수막 제작). 모르면 빈 문자열' },
+    category: { type: 'string', enum: Object.keys(CATS) },
+    raw_text: { type: 'string', description: '영수증에 적힌 글자를 줄 단위로 옮긴 것' },
+  },
+};
+
+function receiptPrompt() {
+  const catList = Object.entries(CATS).map(([k, v]) => `${k}: ${v.mok} > ${v.semok}`).join('\n');
+  return `한국 법인카드 영수증 사진이에요. 적힌 내용을 읽어서 JSON으로 정리해 주세요.
+- total은 부가세를 포함한 실제 결제(승인) 금액이에요. 취소 영수증이면 음수로 적어 주세요.
+- category는 아래 재단 예산 비목 코드 중 가장 알맞은 하나를 골라 주세요. 식비·다과처럼 회의비와 사업추진비 중 애매하면 ${S.settings.s_foodDefault || '203-01'}을 고르세요.
+${catList}
+- 사진에서 읽을 수 없는 칸은 빈 문자열(숫자는 0)로 두고 지어내지 마세요.`;
+}
+// 사용량 아끼기 ②: Claude에게 보내는 사진은 약 115만 화소(예: 1240×930)로 줄여요.
+// 영수증 글자를 읽기에는 충분하고, 문서에 넣는 사진(r.img)은 그대로 둬요. 길쭉한 영수증은 덜 줄어요.
+function claudeImg(r) {
+  return new Promise(res => {
+    const img = new Image();
+    img.onload = () => {
+      const sc = Math.min(1, Math.sqrt(1150000 / (img.width * img.height)));
+      if (sc >= 0.98) return res(r.img);
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      res(c.toDataURL('image/jpeg', 0.85));
+    };
+    img.onerror = () => res(r.img);
+    img.src = r.img;
+  });
+}
+async function readWithClaude(r) {
+  const small = await claudeImg(r);
+  const data = await askClaudeJSON([
+    { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: small.split(',')[1] } },
+    { type: 'text', text: receiptPrompt() },
+  ], RECEIPT_SCHEMA);
+  applyReceipt(r, data);
+}
+function dataUrlToBlob(u) {
+  const [head, b64] = u.split(','), bin = atob(b64), arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], { type: head.match(/:(.*?);/)[1] });
+}
+async function readWithSample(r) {
+  const shape = `{"date":"YYYY-MM-DD","time":"HH:MM","merchant":"상호","merchant_type":"업종","total":정수,"items":[{"name":"품목","qty":정수,"amount":정수}],"card_last4":"끝 4자리","pay_type":"카드 또는 현금","suggested_purpose":"짧은 지출목적","category":"비목 코드","raw_text":"영수증 글자를 줄 단위로"}`;
+  const data = await PF.sample.json(receiptPrompt() + `\n\n다른 말 없이 이 모양의 JSON 하나만 답해 주세요:\n${shape}`, { images: [dataUrlToBlob(await claudeImg(r))] });
+  if (!data || typeof data !== 'object') throw { code: 'invalid_json', message: '응답을 읽을 수 없어요' };
+  applyReceipt(r, data);
+}
+function applyReceipt(r, data) {
+  const int = v => Math.round(Number(String(v ?? '').replace(/[^\d.-]/g, '')) || 0);
+  r.date = /^\d{4}-\d{2}-\d{2}$/.test(data.date || '') ? data.date : '';
+  r.time = String(data.time || ''); r.merchant = String(data.merchant || '');
+  r.merchantType = String(data.merchant_type || ''); r.amount = int(data.total);
+  r.items = (Array.isArray(data.items) ? data.items : []).map(i => `${String(i.name ?? '')}${int(i.qty) > 1 ? ' ×' + int(i.qty) : ''} ${won(int(i.amount))}원`).join(', ');
+  r.payType = data.pay_type === '현금' ? '현금' : '카드'; r.cardLast4 = String(data.card_last4 || '');
+  if (!r.purpose) r.purpose = String(data.suggested_purpose || '');
+  r.raw = String(data.raw_text || '');
+  r.cat = CATS[data.category] ? data.category : '';
+  r.catBy = 'Claude';
+}
+let tessWorker = null;
+function ocrImage(src) {
+  return new Promise(res => {
+    const img = new Image();
+    img.onload = () => {
+      const sc = Math.max(1, Math.min(3, 1800 / img.width));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
+      const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height);
+      const d = g.getImageData(0, 0, c.width, c.height), px = d.data;
+      // 흑백으로 바꾸고 어두운/밝은 끝 1%를 기준으로 대비를 늘려요
+      const hist = new Array(256).fill(0), gray = new Uint8ClampedArray(px.length / 4);
+      for (let i = 0; i < gray.length; i++) { const v = (px[i * 4] * 299 + px[i * 4 + 1] * 587 + px[i * 4 + 2] * 114) / 1000; gray[i] = v; hist[gray[i]]++; }
+      const cut = gray.length * 0.01; let lo = 0, hi = 255, acc = 0;
+      while (lo < 255 && (acc += hist[lo]) < cut) lo++;
+      acc = 0; while (hi > 0 && (acc += hist[hi]) < cut) hi--;
+      const span = Math.max(1, hi - lo);
+      for (let i = 0; i < gray.length; i++) { const v = (gray[i] - lo) * 255 / span; px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = v; px[i * 4 + 3] = 255; }
+      g.putImageData(d, 0, 0);
+      res(c.toDataURL('image/png'));
+    };
+    img.src = src;
+  });
+}
+async function readWithTesseract(r) {
+  if (!window.Tesseract) await new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    const fail = () => rej(new Error('글자인식 프로그램을 불러오지 못했어요. 인터넷 연결을 확인하거나 내용을 직접 입력해 주세요.'));
+    const t = setTimeout(fail, 20000);
+    s.onload = () => { clearTimeout(t); res(); }; s.onerror = () => { clearTimeout(t); fail(); };
+    document.head.appendChild(s);
+  });
+  if (!tessWorker) tessWorker = await Tesseract.createWorker('kor+eng');
+  // 작은 사진은 키우고 흑백·대비를 높이면 훨씬 잘 읽혀요. 기울어진 전표는 rotateAuto로 바로잡아요.
+  const { data } = await tessWorker.recognize(await ocrImage(r.img), { rotateAuto: true });
+  Object.assign(r, parseReceiptText(data.text));
+}
+
+/* 글자인식 결과에서 항목 뽑기 */
+function parseReceiptText(text) {
+  const raw = text;
+  const lines = text.split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const out = { raw, date: '', time: '', merchant: '', amount: 0, items: '', cardLast4: '' };
+  const num = s => parseInt(String(s).replace(/[^\d]/g, ''), 10) || 0;
+
+  // 날짜: 승인일시/매출일 줄을 먼저 보고, 없으면 첫 번째 날짜
+  const dateRe = /(20\d{2}|\d{2})\s*[.\-\/년]\s*(\d{1,2})\s*[.\-\/월]\s*(\d{1,2})/;
+  const dl = lines.find(l => /(승인|매출|거래|판매|결제|Payment\s*Date)\s*(일시|일자|일)?/i.test(l) && dateRe.test(l)) || lines.find(l => dateRe.test(l));
+  if (dl) {
+    const m = dl.match(dateRe); let y = +m[1]; if (y < 100) y += 2000;
+    if (+m[2] >= 1 && +m[2] <= 12 && +m[3] >= 1 && +m[3] <= 31) out.date = `${y}-${pad(m[2])}-${pad(m[3])}`;
+    const t = dl.match(/(\d{1,2}):(\d{2})/); if (t) out.time = `${pad(t[1])}:${t[2]}`;
+  }
+  // 금액: 승인/결제/합계 줄의 금액 중 가장 큰 값
+  const numRe = /\d{1,3}(?:[,.]\s?\d{3})+|\d{4,7}/g;
+  const amtLines = lines.filter(l => /(승\s*인\s*금\s*액|결\s*제\s*금\s*액|받을\s*금액|받은\s*금액|[합함힙]\s*[계게]|총\s*액|판매\s*금액|청구\s*금액|신용\s*카드|카드\s*결제|Payment\s*Amount|Total)/i.test(l));
+  const amts = amtLines.flatMap(l => (l.replace(/\d{2,4}-\d{2,4}-\d{4}/g, '').match(numRe) || []).map(num)).filter(n => n >= 100 && n < 100000000);
+  if (amts.length) out.amount = Math.max(...amts);
+  // 부가세가 읽혔으면 합계와 맞는지 보고, 합계를 못 읽었으면 부가세 × 11로 추정해요
+  const vl = lines.find(l => /부\s*가\s*세/.test(l) && !/과세|물품|가액/.test(l));
+  const vat = vl ? Math.max(0, ...(vl.match(numRe) || []).map(num).filter(n => n >= 10)) : 0;
+  if (vat) {
+    const est = vat * 11;
+    // 매출전표처럼 '금액(공급가액)'과 '부가세'가 따로 있으면 둘을 더하면 정확해요
+    const sl = lines.find(l => /(^|[^승결청판받])\s*(공\s*급\s*가\s*액|금\s*액)/.test(l) && !/(승\s*인|결\s*제|청\s*구|판\s*매|받|합|함|총|부\s*가|봉\s*사)/.test(l));
+    const supply = sl ? Math.max(0, ...(sl.match(numRe) || []).map(num).filter(n => n >= 100)) : 0;
+    if (!out.amount && supply && Math.abs(supply + vat - est) <= 15) { out.amount = supply + vat; out.amountNote = `합계를 못 읽어서 금액 ${won(supply)}원 + 부가세 ${won(vat)}원으로 계산했어요.`; }
+    else if (!out.amount) { out.amount = est; out.amountNote = `합계를 못 읽어서 부가세(${won(vat)}원) × 11로 추정했어요.`; }
+    else if (Math.abs(out.amount - est) > 15) out.amountNote = `합계 ${won(out.amount)}원이 부가세(${won(vat)}원)로 계산한 금액(약 ${won(est)}원)과 달라요. 영수증을 확인해 주세요.`;
+  }
+  if (!out.amount) {
+    const all = lines.flatMap(l => (l.match(/\d{1,3}(?:,\s?\d{3})+/g) || []).map(num));
+    if (all.length) out.amount = Math.max(...all);
+  }
+  // 상호
+  const ml = lines.find(l => /(상\s*호|가맹점\s*명|매장\s*명)\s*[:：\]]?/.test(l));
+  if (ml) out.merchant = ml.replace(/.*?(상\s*호|가맹점\s*명|매장\s*명)\s*[:：\]]?\s*/, '').replace(/\[.*?\]/g, '')
+    .replace(/Merchant\s*Name|Name/gi, '').replace(/[\d()\[\]\s]+$/, '').trim();
+  // 자주 쓰는 항공사·교통 브랜드는 영문으로 읽혀도 한글 이름으로 바꿔요
+  const BRANDS = [[/[JQ]in\s*Air|진에어|진\S{0,4}\s*Air/i, '진에어'], [/Korean\s*Air|대한항공/i, '대한항공'], [/Asiana|아시아나/i, '아시아나항공'],
+    [/Jeju\s*Air|제주항공/i, '제주항공'], [/T.?way|티웨이/i, '티웨이항공'], [/Air\s*Busan|에어부산/i, '에어부산'], [/Air\s*Seoul|에어서울/i, '에어서울'],
+    [/Eastar|이스타/i, '이스타항공'], [/KORAIL|코레일/i, '코레일'], [/SRT|에스알/, 'SR(SRT)']];
+  const brand = BRANDS.find(([re]) => re.test(text));
+  if (brand && (!out.merchant || brand[0].test(out.merchant) || !/[가-힣]{2,}/.test(out.merchant))) out.merchant = brand[1];
+  // 라벨이 없거나 못 읽었으면 '○○호텔', '○○카페' 같은 상호 모양을 찾아요
+  if (!out.merchant || !/[가-힣]{2,}|[A-Za-z]{3,}/.test(out.merchant)) {
+    const biz = text.match(/[가-힣A-Za-z]{1,12}(호텔|모텔|리조트|펜션|게스트하우스|카페|커피|식당|마트|문구|에어|항공|코레일|약국|서점|베이커리|스토어)/);
+    if (biz) out.merchant = biz[0];
+  }
+  // 한글·영문이 두 글자도 안 되면 잘못 읽은 것으로 보고 비워 둬요 (화면에서 직접 입력)
+  if (out.merchant && !/[가-힣]{2,}|[A-Za-z]{3,}/.test(out.merchant)) out.merchant = '';
+  if (!out.merchant && !ml && !vl) out.merchant = (lines.find(l => !/(영수증|receipt|재발행|사업자|대표|전화|TEL|주소|\d{3}-\d{2}-\d{5})/i.test(l) && /[가-힣A-Za-z]{2,}/.test(l)) || '').slice(0, 30);
+  // 카드번호 끝 4자리
+  const cl = lines.find(l => /드\s*번\s*호|Card\s*No/i.test(l));
+  if (cl) { const m = cl.match(/(\d{4})(?!.*\d{4})/); if (m) out.cardLast4 = m[1]; }
+  // 품목: '상품명' 머리줄과 '합계' 사이
+  const hi = lines.findIndex(l => /(상\s*품\s*명|품\s*명|메\s*뉴)/.test(l));
+  const ti = lines.findIndex((l, i) => i > hi && /(합\s*계|소\s*계|과세|부가세|공\s*급\s*가|면세|봉사료|할\s*인|금\s*액)/.test(l));
+  if (hi >= 0 && ti > hi) {
+    // 상품코드·단가만 있는 줄은 앞 상품명 줄에 붙여요
+    const it = [];
+    lines.slice(hi + 1, ti).map(l => l.replace(/^[^\p{L}\d(]+/u, '').trim()).filter(l => l && !/^[-=*_.]+$/.test(l)).forEach(l => {
+      if (/^\d{3,}\s/.test(l) && it.length) it[it.length - 1] += ' ' + l.replace(/^\d+\s+/, '');
+      else it.push(l);
+    });
+    out.items = it.slice(0, 8).join(', ');
+  }
+  return out;
+}
+
+/* ================= 비목 분류 ================= */
+function classify(r) {
+  const hay = `${r.merchant} ${r.merchantType || ''} ${r.items}`;
+  const p = r.purpose || '';
+  if (KW.overtime.test(p)) return '201-05';
+  if (KW.flower.test(hay)) return '201-16';
+  if (KW.travel.test(hay)) return '202-01';
+  if (KW.car.test(hay)) return '201-10';
+  if (KW.rent.test(hay) || /대관|임차/.test(p)) return '201-07';
+  if (KW.asset.test(hay)) return '403-01';
+  if (KW.public.test(hay)) return '201-02';
+  if (KW.food.test(hay) || KW.beer.test(hay) || /식사|다과|중식|석식|조식|간식|식비/.test(p)) {
+    if (KW.meeting.test(p)) return '203-03';
+    if (KW.bizpromo.test(p)) return '203-01';
+    return S.settings.s_foodDefault || '203-01';
+  }
+  if (KW.supply.test(hay) || /인쇄|제작|구입|구매|현수막|수수료|사례/.test(p)) return '201-01';
+  // 상호를 못 읽었을 때는 영수증 전체 글자에서 교통·숙박 단서를 찾아요
+  const raw = r.raw || '';
+  if (KW.travel.test(raw) || /Flight|항공권|Passenger|승객|Front\s*Desk|Desk\d|객실|체크인|Check.?in/i.test(raw)) return '202-01';
+  if (/출장|항공|숙박|KTX|기차|교통/.test(p)) return '202-01';
+  return '';
+}
+
+/* ================= 지침 검토 ================= */
+function check(r) {
+  const out = [];
+  // 다른 파일이지만 같은 영수증으로 보이는 경우 (사진과 캡처를 둘 다 올린 경우 등)
+  const twin = (Number(r.amount) > 0 && r.date) ? S.receipts.find(x => x !== r && !x.busy && x.date === r.date && Number(x.amount) === Number(r.amount) && (!r.time || !x.time || x.time === r.time)) : null;
+  if (twin) out.push(['warn', `#${twin.id} ${twin.merchant || twin.fileName} 영수증과 날짜·금액이 같아요. 같은 영수증을 두 번 올렸다면 하나를 지워 주세요. (같은 금액을 두 번 쓴 거라면 그대로 두면 돼요)`]);
+  const c = CATS[r.cat];
+  const n = parseInt(r.people, 10) || 0;
+  const amt = Number(r.amount) || 0;
+  const hay = `${r.merchant} ${r.merchantType || ''} ${r.items}`;
+  const isBiz = r.cat && r.cat.startsWith('203');
+  const per = n ? Math.round(amt / n) : 0;
+
+  if (!r.date) out.push(['warn', '사용일자를 읽지 못했어요. 직접 넣어 주세요.']);
+  if (!r.merchant) out.push(['warn', '사용처를 읽지 못했어요. 직접 넣어 주세요.']);
+  if (!amt) out.push(['warn', '금액을 읽지 못했어요. 직접 넣어 주세요.']);
+  else if (r.amountNote) out.push(['warn', r.amountNote]);
+  if (!c) out.push(['warn', '비목을 고르지 못했어요. 직접 골라 주세요.']);
+  if (!r.purpose) out.push(['warn', '지출목적을 적어 주세요.']);
+
+  const banned = hay.match(KW.banned);
+  if (banned) out.push([isBiz ? 'bad' : 'warn', `클린카드 제한업종으로 보여요 ('${banned[0]}'). 업무추진비로 쓸 수 없어요.`]);
+  else if (KW.beer.test(hay)) out.push(['warn', '주점·호프로 보여요. 비어홀·맥주홀은 클린카드 제한업종(일반유흥주점)이라 업종을 확인해 주세요.']);
+
+  if (r.cat === '203-03') {
+    if (!n) out.push(['warn', '회의비는 1인 한도(15,000원)를 확인해야 해서 인원을 넣어 주세요.']);
+    else if (per > 15000) out.push(['bad', `1인당 ${won(per)}원으로 회의비 한도(1식 15,000원)를 넘어요.`]);
+    else if (KW.snack.test(hay) && per > 5000) out.push(['warn', `다과라면 1인 5,000원까지예요. 지금 1인당 ${won(per)}원이에요.`]);
+    else out.push(['ok', `1인당 ${won(per)}원 · 회의비 한도(15,000원) 안이에요.`]);
+  }
+  if (r.cat === '203-01') {
+    if (!n) out.push(['warn', '사업추진비는 1인 한도(30,000원)를 확인해야 해서 인원을 넣어 주세요.']);
+    else if (per > 30000) out.push(['bad', `1인당 ${won(per)}원으로 사업추진비 한도(30,000원)를 넘어요.`]);
+    else out.push(['ok', `1인당 ${won(per)}원 · 사업추진비 한도(30,000원) 안이에요.`]);
+    out.push(['info', '사업추진비는 이사장·사무총장이 관계전문가와 협의하거나 사무총장 승인을 받은 경우에 써요. 일반 회의 식비라면 회의비를 고르세요.']);
+  }
+  if (r.cat === '201-05') {
+    if (!n) out.push(['warn', '특근매식비는 1식 10,000원 한도라 인원을 넣어 주세요.']);
+    else if (per > 10000) out.push(['bad', `1인당 ${won(per)}원으로 특근매식비 한도(1식 10,000원)를 넘어요.`]);
+    else out.push(['ok', `1인당 ${won(per)}원 · 특근매식비 한도 안이에요.`]);
+  }
+  if (r.cat === '201-16' && amt > 100000) out.push(['bad', '대외 화환·조화는 1회 10만원 이하예요.']);
+  if (r.cat === '403-01') out.push(['info', '자산취득비는 재물조사 대상 물품이에요. 소모품이면 일반수용비로 바꿔 주세요.']);
+  if (isBiz) {
+    if (amt >= 500000 && !r.partner) out.push(['bad', '업무추진비 건당 50만원 이상은 주된 상대방의 소속·성명을 꼭 적어야 해요.']);
+    if (!r.partner) out.push(['warn', '업무추진비는 집행대상(상대방)을 적어야 해요. "상대방" 칸을 채워 주세요.']);
+  }
+  if (r.date) {
+    const d = new Date(r.date + 'T00:00:00');
+    if (!isNaN(d) && (d.getDay() === 0 || d.getDay() === 6)) out.push(['info', `${DOW[d.getDay()]}요일 사용이에요. 행사·출장 등 사유를 지출목적에 적어 두면 좋아요.`]);
+  }
+  if (!out.some(x => x[0] === 'bad' || x[0] === 'warn')) out.unshift(['ok', '지침상 문제없어 보여요.']);
+  return out;
+}
+
+/* ================= ① 영수증 목록 ================= */
+function catOptions(sel) {
+  return '<option value="">— 비목 선택 —</option>' + Object.entries(CATS).map(([k, v]) =>
+    `<option value="${k}" ${k === sel ? 'selected' : ''}>${v.mok} > ${v.semok} (${v.mokCode}-${v.semokCode})</option>`).join('');
+}
+function renderReceipts() {
+  $('cntR').textContent = S.receipts.length;
+  const list = $('rcList');
+  const focused = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.k ? [document.activeElement.closest('.rc')?.dataset.id, document.activeElement.dataset.k] : null;
+  list.innerHTML = S.receipts.map(r => {
+    return `<div class="rc" data-id="${r.id}">
+      <div class="thumb" style="background-image:url('${r.img}')" data-zoom="${r.id}"></div>
+      <div>
+        <div class="head">
+          <span class="title">#${r.id} ${esc(r.merchant || r.fileName)}</span>
+          <span class="row"><span class="status ${r.busy ? 'busy' : ''} ${r.err ? 'err' : ''}">${esc(r.status)}</span>
+          <button class="btn sm" data-act="reread" ${r.busy ? 'disabled' : ''}>다시 읽기</button>
+          <button class="btn sm danger" data-act="del">삭제</button></span>
+        </div>
+        <div class="grid">
+          <label class="f">사용일자<input type="date" data-k="date" value="${esc(r.date)}"></label>
+          <label class="f">사용처<input data-k="merchant" value="${esc(r.merchant)}"></label>
+          <label class="f">사용금액 (원)<input type="number" data-k="amount" value="${r.amount || ''}"></label>
+          <label class="f">인원 (명)<input type="number" min="0" data-k="people" value="${esc(r.people)}" placeholder="식비·다과는 필수"></label>
+          <label class="f wide">지출목적<input data-k="purpose" value="${esc(r.purpose)}" placeholder="예) 업무협약 다과, 1일차 업무협의 중식"></label>
+          <label class="f">비목 ${r.catBy ? '<span class="hint">(' + r.catBy + ' 추천)</span>' : ''}<select data-k="cat">${catOptions(r.cat)}</select></label>
+          <label class="f">세세목 (과목명)<span class="subWrap" style="display:block">${subField(r)}</span></label>
+          <label class="f">상대방 (업무추진비)<input data-k="partner" value="${esc(r.partner)}" placeholder="예) 제주더큰내일센터 홍길동 외 5명"></label>
+          <label class="f">결제<select data-k="payType"><option ${r.payType === '카드' ? 'selected' : ''}>카드</option><option ${r.payType === '현금' ? 'selected' : ''}>현금</option></select></label>
+          <label class="f">카드 끝 4자리<input data-k="cardLast4" inputmode="numeric" maxlength="4" value="${esc(r.cardLast4 || '')}" placeholder="${esc(S.settings.s_card || '7012')}"></label>
+          <label class="f wide">품목<input data-k="items" value="${esc(r.items)}"></label>
+          <label class="f">소요예산 세부내역 이름<input data-k="label" value="${esc(r.label)}" placeholder="${esc(labelOf({ ...r, label: '' }))}"></label>
+          <label class="f">소요예산 비고<input data-k="note" value="${esc(r.note)}" placeholder="예) 임원 실비처리"></label>
+        </div>
+        <div class="checks">${r.busy ? '' : chkHtml(r)}</div>
+        ${r.raw ? `<details class="raw"><summary>읽은 글자 보기</summary><pre>${esc(r.raw)}</pre></details>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+  if (focused) { const el = list.querySelector(`.rc[data-id="${focused[0]}"] [data-k="${focused[1]}"]`); if (el) { el.focus(); if (el.setSelectionRange && el.type !== 'number' && el.type !== 'date') el.setSelectionRange(el.value.length, el.value.length); } }
+  renderSummary();
+}
+$('rcList').addEventListener('change', onField);
+$('rcList').addEventListener('input', e => { if (e.target.tagName === 'INPUT' && e.target.type !== 'date') onField(e); });
+function chkHtml(r) {
+  return check(r).map(([t, m]) => `<div class="chk ${t}">${t === 'ok' ? '✔' : t === 'bad' ? '✖ 위반' : t === 'warn' ? '⚠ 확인' : 'ⓘ'} ${esc(m)}</div>`).join('');
+}
+// 입력할 때마다 화면 전체를 다시 그리지 않고, 바뀐 영수증의 검토 결과만 고쳐요.
+// (전체를 다시 그리면 다른 칸으로 옮길 때 입력값이 사라지거나 펼친 목록이 닫혀요)
+function onField(e) {
+  const el = e.target, k = el.dataset.k; if (!k) return;
+  const box = el.closest('.rc'), r = S.receipts.find(x => x.id == box.dataset.id); if (!r) return;
+  if (k === 'subSel' || k === 'subTxt') {
+    const txt = box.querySelector('[data-k="subTxt"]');
+    if (k === 'subSel') { txt.style.display = el.value === '__custom' ? '' : 'none'; if (el.value === '__custom') txt.focus(); }
+    r.sub = el.value === '__custom' ? txt.value.trim() : k === 'subTxt' ? el.value.trim() : el.value;
+  } else r[k] = k === 'amount' ? (parseInt(el.value, 10) || 0) : el.value;
+  if (k === 'cat') { r.catBy = ''; r.catManual = true; }
+  if (k === 'amount') delete r.amountNote;
+  if ((k === 'purpose' || k === 'merchant' || k === 'items') && e.type === 'change' && !r.catManual) {
+    const c = classify(r);
+    if (c && c !== r.cat) { r.cat = c; r.catBy = ''; box.querySelector('[data-k="cat"]').value = c; }
+  }
+  const lb = box.querySelector('[data-k="label"]'); if (lb) lb.placeholder = labelOf({ ...r, label: '' });
+  // 세세목: 비목이 바뀌면 목록을 새로 그려요. 다른 비목의 세세목이 남아 있으면 지워요. 사용처가 바뀌면 '자동' 추천도 바꿔요.
+  if (!k.startsWith('sub')) {
+    if (k === 'cat' && r.sub && !(SUBCATS[r.cat] || []).includes(r.sub)) r.sub = '';
+    const w = box.querySelector('.subWrap'); if (w) w.innerHTML = subField(r);
+  }
+  if (k === 'merchant') box.querySelector('.title').textContent = `#${r.id} ${r.merchant || r.fileName}`;
+  box.querySelector('.checks').innerHTML = chkHtml(r);
+  renderSummary();
+}
+$('rcList').addEventListener('click', async e => {
+  const z = e.target.dataset.zoom;
+  if (z) { $('modalImg').src = S.receipts.find(x => x.id == z).img; $('modal').classList.add('on'); return; }
+  const b = e.target.closest('button[data-act]'); if (!b) return;
+  const id = b.closest('.rc').dataset.id, r = S.receipts.find(x => x.id == id);
+  if (b.dataset.act === 'del') { if (await uiConfirm('이 영수증을 지울까요?')) { S.receipts = S.receipts.filter(x => x !== r); renderReceipts(); } }
+  if (b.dataset.act === 'reread') {
+    r.busy = true; r.err = false; r.claudeErr = ''; r.catBy = ''; r.catManual = false; r.cat = ''; renderReceipts();
+    try { await readReceipt(r); } catch (err) { r.status = '읽기 실패: ' + err.message; r.err = true; }
+    r.busy = false; if (!r.cat) r.cat = classify(r); renderReceipts();
+  }
+});
+/* 새 건 시작: 다른 예산 건을 처리할 때 이번 건의 내용을 모두 비워요. 설정(팀·이름·카드·관항)과 글꼴은 남겨요. */
+async function newCase() {
+  if (!await uiConfirm('새 예산 건을 시작할까요?\n\n지금 올린 영수증, 결과보고 내용, 붙임 사진, 문서에서 직접 고친 내용이 모두 지워져요.\n(설정과 글꼴은 그대로 남아요)\n\n필요하면 먼저 PDF로 저장해 두세요.')) return;
+  S.receipts = []; seq = 1;
+  R_IDS.forEach(id => { $(id).value = id === 'r_suffix' ? '결과보고' : ''; });
+  const d = new Date(); $('r_date').value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  saveReport();
+  PHOTOS.length = 0; savePhotos(); renderPhotos();
+  for (const k in EDITS) delete EDITS[k]; saveEdits();
+  Object.assign(PLAN, { blocks: [], text: '', img: null, name: '' });
+  $('planStatus').textContent = ''; $('planSources').innerHTML = ''; $('planText').textContent = ''; $('planTextBox').style.display = 'none';
+  renderReceipts();
+  go('receipts');
+  window.scrollTo(0, 0);
+}
+$('newCase').addEventListener('click', newCase);
+async function clearAll() { if (await uiConfirm('올린 영수증을 모두 지울까요?')) { S.receipts = []; renderReceipts(); } }
+
+function groups() {
+  const g = {};
+  S.receipts.filter(r => !r.busy).forEach(r => { const k = r.cat || '미분류'; (g[k] = g[k] || []).push(r); });
+  return Object.keys(g).sort().map(k => ({ key: k, cat: CATS[k], list: g[k].sort((a, b) => (a.date || '').localeCompare(b.date || '')), total: g[k].reduce((s, r) => s + (Number(r.amount) || 0), 0) }));
+}
+function renderSummary() {
+  const gs = groups();
+  $('summaryCard').style.display = S.receipts.length ? 'block' : 'none';
+  const total = gs.reduce((s, g) => s + g.total, 0);
+  $('sumTable').innerHTML = '<tr><th>목</th><th>세목</th><th>건수</th><th style="text-align:right">금액</th></tr>' +
+    gs.map(g => `<tr><td>${g.cat ? g.cat.mok : '<b style="color:var(--bad)">미분류</b>'}</td><td>${g.cat ? g.cat.semok : '-'}</td><td>${g.list.length}건</td><td class="num">${won(g.total)}원</td></tr>`).join('') +
+    `<tr><td colspan="3"><b>총계</b></td><td class="num"><b>${won(total)}원</b></td></tr>`;
+}
+
+/* ================= ② 양식2 ================= */
+function cardLine(r) {
+  // 예) 정책기획팀 법인카드 (7012): 영수증에서 읽은 카드번호 끝 4자리, 없으면 설정값
+  const d = (String(r.cardLast4 || '').match(/\d{4}/) || String(S.settings.s_card || '').match(/(\d{4})(?!.*\d{4})/) || [])[0] || (r.cardLast4 || '').trim();
+  return `${S.settings.s_team ? S.settings.s_team + ' ' : ''}법인카드${d ? ` (${d})` : ''}`;
+}
+function userLine() { const s = S.settings; return [s.s_team, s.s_name, s.s_rank].filter(Boolean).join(' ') || '(설정에서 팀·이름을 넣어 주세요)'; }
+function renderForm2() {
+  const rs = S.receipts.filter(r => !r.busy);
+  if (!rs.length) { $('form2Docs').innerHTML = '<p class="hint">먼저 ① 탭에서 영수증을 올려 주세요.</p>'; return; }
+  $('form2Docs').innerHTML = rs.map(r => {
+    const c = CATS[r.cat];
+    return `<div class="page">
+      <div class="f2-cap">[양식2] 영수증 증빙자료(일반지출, 출장여비)</div>
+      <table class="f2">
+        <colgroup><col style="width:21%"><col style="width:38%"><col style="width:17%"><col style="width:24%"></colgroup>
+        <tr><td colspan="4" class="ttl">법인카드 영수증 증빙자료</td></tr>
+        <tr><td class="lb">구 분</td><td contenteditable>${esc(cardLine(r))}</td><td class="lb" style="letter-spacing:0">사용일자</td><td contenteditable>${esc(r.date)}</td></tr>
+        <tr><td class="lb">사 용 자</td><td colspan="3" contenteditable>${esc(userLine())}</td></tr>
+        <tr><td class="lb" style="letter-spacing:0">지출목적</td><td colspan="3" contenteditable>${esc(r.purpose)}</td></tr>
+        <tr><td class="lb">사 용 처</td><td colspan="3" contenteditable>${esc(r.merchant)}</td></tr>
+        <tr><td class="lb" style="letter-spacing:0">사용금액</td><td colspan="3" contenteditable>${won(r.amount)}원<span class="sub">* 비목: ${c ? `${c.mok} > ${c.semok}${subOf(r) ? ` > ${esc(subOf(r))}` : ''}` : '(비목 미선택)'}</span></td></tr>
+        <tr><td colspan="4" class="rh">영 수 증 (영수증 내 세부내역 필수)</td></tr>
+        <tr><td colspan="4" class="img"><img src="${r.img}" alt="영수증"></td></tr>
+      </table>
+      <div class="f2-foot">재단법인 청년재단</div>
+    </div>`;
+  }).join('');
+}
+
+/* ================= ③ 결과보고 ================= */
+const R_IDS = ['r_title','r_suffix','r_date','r_event','r_theme','r_when','r_where','r_who','r_purpose','r_people','r_content','r_sched','r_result','r_implic','r_next','r_extra','r_att'];
+function loadReport() {
+  let saved = {}; try { saved = JSON.parse(localStorage.getItem('rcpt.report') || '{}'); } catch (e) {}
+  R_IDS.forEach(id => { if (saved[id] != null) $(id).value = saved[id]; });
+  if (!$('r_date').value) { const d = new Date(); $('r_date').value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+  R_IDS.forEach(id => $(id).addEventListener('input', () => { saveReport(); renderReport(); }));
+}
+function saveReport() { const o = {}; R_IDS.forEach(id => o[id] = $(id).value); localStorage.setItem('rcpt.report', JSON.stringify(o)); }
+const lines = id => $(id).value.split('\n').map(s => s.trim()).filter(Boolean);
+const shortDate = d => { if (!d) return ''; const x = new Date(d + 'T00:00:00'); return `${x.getMonth() + 1}.${x.getDate()}.`; };
+
+/* ================= 소요예산 표 =================
+   보내주신 결과보고 표기처럼 '- 교통비 213,400원 × 1명 = 213,400원', '- 1일차 업무협의 24,000원 × 1식 = 24,000원'으로 써요.
+   같은 비목 안에서 이름과 금액이 같은 영수증은 '× 2명'처럼 합쳐요. */
+function autoLabel(r) {
+  const hay = `${r.merchant} ${r.merchantType || ''} ${r.items} ${r.purpose}`;
+  if ((r.cat || '').startsWith('202')) {
+    if (/호텔|모텔|숙박|리조트|펜션|게스트|스테이|Hotel|Resort/i.test(hay)) return '숙박';
+    if (/일비/.test(hay)) return '일비';
+    if (KW.food.test(hay) || /식비|식사/.test(hay)) return '식비';
+    return '교통비';
+  }
+  return { '203-01': '사업추진비', '203-02': '관서업무비', '203-03': '업무협의', '201-05': '특근매식비' }[r.cat] || r.purpose || r.merchant || CATS[r.cat]?.semok || '';
+}
+// 소요예산 줄 이름: 직접 적은 이름 > 세세목(일반운영비 등) > 자동 이름. 여비는 '교통비·숙박'처럼 보고서 표기를 그대로 써요.
+const labelOf = r => (r.label || '').trim() || (!r.extra && !/^(202|203|201-05)/.test(r.cat || '') && subOf(r)) || autoLabel(r);
+function eventStart() {
+  // 결과보고 '일시' 칸의 첫 날짜(예: ’26. 12.6(일))를 행사 시작일로 봐요. 없으면 식비·업무추진비 영수증 중 가장 이른 날.
+  const m = ($('r_when')?.value || '').match(/(?:(\d{2,4})\s*[.년]\s*)?(\d{1,2})\s*[.월]\s*(\d{1,2})/);
+  const ref = S.receipts.map(r => r.date).filter(Boolean).sort();
+  if (m) {
+    let y = m[1] ? +m[1] : +(ref[ref.length - 1] || $('r_date').value || '2026').slice(0, 4); if (y < 100) y += 2000;
+    return `${y}-${pad(m[2])}-${pad(m[3])}`;
+  }
+  return S.receipts.filter(r => r.date && /^(203|201-05)/.test(r.cat || '')).map(r => r.date).sort()[0] || '';
+}
+// 영수증 없는 예산 항목: "세목, 내역, 단가, 수량, 비고" (예: 일반수용비, 지급수수료(청년), 200000, 7명)
+function extraItems() {
+  return lines('r_extra').map(l => {
+    const c = l.split(/\s*[,，]\s*/);
+    const [c0, sub = ''] = (c[0] || '').split(/\s*>\s*/); c[0] = c0;
+    const key = /^\d{3}-\d{2}$/.test(c[0]) ? c[0] : Object.keys(CATS).find(k => CATS[k].semok.replace(/\s/g, '') === (c[0] || '').replace(/\s/g, ''))
+      || Object.keys(CATS).find(k => CATS[k].mok.replace(/\s/g, '') === (c[0] || '').replace(/\s/g, ''));
+    const price = parseInt(String(c[2] || '').replace(/[^\d]/g, ''), 10) || 0;
+    const qm = String(c[3] || '1').match(/(\d+)\s*(\D*)/) || [, '1', ''];
+    const n = +qm[1] || 1, unit = qm[2].trim() || ((key || '').startsWith('202') ? '명' : '식');
+    return key && price ? { extra: true, cat: key, sub, label: c[1] || sub || '', amount: price * n, price, n, unit, note: c[4] || '', date: '' } : null;
+  }).filter(Boolean);
+}
+function budgetGroups() {
+  const g = {};
+  [...S.receipts.filter(r => !r.busy), ...extraItems()].forEach(r => { const k = r.cat || '미분류'; (g[k] = g[k] || []).push(r); });
+  return Object.keys(g).sort().map(k => ({ key: k, cat: CATS[k], list: g[k].sort((a, b) => (!!a.extra - !!b.extra) || (a.date || '').localeCompare(b.date || '')), total: g[k].reduce((s, r) => s + (Number(r.amount) || 0), 0) }));
+}
+function budgetDetail(list) {
+  const start = eventStart(), unitOf = c => /^(203|201-05)/.test(c || '') ? '식' : (c || '').startsWith('202') ? '명' : '건';
+  const rows = [], idx = {};
+  list.forEach(r => {
+    let pre = '';
+    if (!r.extra && start && r.date && /^(203|201-05)/.test(r.cat || '') && !/\d+\s*일차/.test(labelOf(r))) {
+      const d = Math.round((new Date(r.date) - new Date(start)) / 864e5);
+      if (d >= 0 && d < 7) pre = `${d + 1}일차 `;
+    }
+    const name = pre + labelOf(r), price = r.extra ? r.price : Number(r.amount) || 0, unit = r.extra ? r.unit : unitOf(r.cat), key = name + '|' + price + '|' + unit;
+    if (idx[key] == null) { idx[key] = rows.length; rows.push({ name, price, n: 0, unit }); }
+    rows[idx[key]].n += r.extra ? r.n : 1;
+  });
+  return rows.map(x => `- ${x.name} ${won(x.price)}원 × ${x.n}${x.unit} = ${won(x.price * x.n)}원`);
+}
+function budgetHtml() {
+  const gs = budgetGroups(), total = gs.reduce((s, g) => s + g.total, 0);
+  // 같은 세목 안에서 비고(*임원 실비처리, *정책기획팀 …)가 다르면 세부내역 칸을 나눠요. 금액 칸은 세목 합계 하나.
+  const sub = g => { const m = new Map(); g.list.forEach(r => { const n = (r.note || '').trim().replace(/^\*/, ''); if (!m.has(n)) m.set(n, []); m.get(n).push(r); }); return [...m.entries()]; };
+  const byMok = {};
+  gs.forEach(g => { const m = g.cat ? g.cat.mok : '미분류'; (byMok[m] = byMok[m] || []).push(g); });
+  const rows = Object.entries(byMok).map(([mok, arr]) => {
+    const mokSpan = arr.reduce((s, g) => s + sub(g).length, 0);
+    return arr.map((g, gi) => sub(g).map(([note, list], si) =>
+      `<tr>${gi === 0 && si === 0 ? `<td rowspan="${mokSpan}">${esc(mok)}</td>` : ''}${si === 0 ? `<td rowspan="${sub(g).length}">${g.cat ? esc(g.cat.semok) : '-'}</td>` : ''}<td class="l">${budgetDetail(list).map(esc).join('<br>')}${note ? `<div class="nt">*${esc(note)}</div>` : ''}</td>${si === 0 ? `<td class="r" rowspan="${sub(g).length}">${won(g.total)}원</td>` : ''}</tr>`).join('')).join('');
+  }).join('');
+  const kh = S.settings.s_kwanhang || '관)청년재단(1000) 항)○○(000)';
+  const codes = gs.filter(g => g.cat).map(g => `<div>- ${esc(kh)} 목)${esc(g.cat.mok)}(${g.cat.mokCode}) 세목)${esc(g.cat.semok)}(${g.cat.semokCode})</div>`).join('');
+  return `<h3>□ 소요예산 금${toKoreanAmount(total)}원정 (금${won(total)}원)</h3>
+    ${gs.length ? `<table class="budget"><colgroup><col style="width:14%"><col style="width:14%"><col style="width:52%"><col style="width:20%"></colgroup>
+      <tr><th>목</th><th>세 목</th><th>세부내역</th><th>금 액</th></tr>${rows}
+      <tr><th colspan="3">총 계</th><td class="r"><b>${won(total)}원</b></td></tr></table>
+      <div class="codes">${codes}</div>` : '<p class="hint">영수증을 올리면 소요예산이 자동으로 채워져요.</p>'}`;
+}
+async function copyBudget() {
+  renderExpList();
+  const el = $('budgetBlock'); if (!el) return;
+  const html = `<meta charset="utf-8">${el.innerHTML.replace(/<table class="budget"/, '<table border="1" style="border-collapse:collapse"')}`;
+  try {
+    if (window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([el.innerText], { type: 'text/plain' }) })]);
+    else await navigator.clipboard.writeText(el.innerText);
+    $('copyHint').textContent = '복사했어요. 한글에서 붙여 넣기(Ctrl+V) 하세요.';
+  } catch (e) { $('copyHint').textContent = '복사하지 못했어요. 표를 마우스로 선택해서 복사해 주세요.'; }
+}
+
+const LOGO = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEAlgCWAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAA2AI4DASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD3+iiigBGYKpYnAAya5m08USTat9nliRIGYqp53L6ZrX1OfbGIVPLcn6VzGo6c0DLegfJKcfQ//Xr5/MMwqxxCp0No6y/y/ruehhKNOSaqddjt6KztGvvttgpY5lj+V/8AGtGvcpVI1IKcdmcM4OEnF9AooorQkKKKKACiiigAooooAKKKKACiiigDz74h+Itd0W+tI9OcwWzx7jKIw258nK8g9Bj865+18a+ILmLct6+4feAiTj9K9YvrOK/tWglHB6Hup9a4d71/C+o7rhtoBwRziRfavPrxqKpdSdmcFdTjPm5nZmd4d1bXdW8RRwXLSTRPnzS0YGxQOuQOK9Ju7NLqye2IABXC+x7UtleQahZxXds4eGVcqwqxV4fA06SlfVy3O6nKUUvevbY8Yj1vxFpurTxK8tuwYq6eUCAB06j9ah1b4geILJPKS/bz2HeJPlHr0r1DxZ4mtPCuivfXJBkY7IY/77/4dzXkvh7TLzx1rz3EsrNEzeZcz+g9B78YA7Y9qwWFlRtCE2fY4GrQxEJYivSiox673f3f1seifDbXNY13Qp7jVsybJtsU5QL5gxzwMDg9/wDCrvjDxNeeG9OmuLbSZ7oJCZPPBXyoznGG+YH8hXQWtrBZWsVtbRiOGJQqIvQCsXW/D8+v6hBFe3Sf2JEFkezVOZ5AcgOf7g4OO5616UIuMUm7ny+Kqwq1pThHlTeiKdn41R9De81G2GlzfZhNALuaNVuDtz+7wxJGce/zCrcfiOQeAV8SS26NILD7W0KttBO3dgHnFchDJ4XiS70ebU7O+sQrQ6c93aM62rtkFBcFSu0HGOcj8K6tfD11/wAK5/4R0ywi6/s77LvBOzds25zjOM+1Uc5qnUyuhx6n9knm3QpL5Fuu9zuA4A4z1rF0nxdPq3i59JOl3VlCth9p/wBMi8uUt5gXgZI24P5g1n/YvFd5pbaLIfDc8UMaQyotxOHAAGM7cEE4z2puk6JY6H8U2g0+F4on0QuwaV5Pm88DqxJ6AUAbvinxHN4Zsft39lTXlqilppY5UXyuQBkMcnOe1Vz4nvkudFhudIazbUbl4SksyuyqqFgwKkjnGMVV8cxy67Hb+E7Qssl+RLcyheIYEOSSfUsAAPrXOXcsuvp4T068lu7K/tb2S0u2gcxyJIkJ5VsdGGDn0agDtfD2vzat4Nh1ueFFleKSRo0JC/KzDHP+7VDR/EniXWLOzvo/DdqlnchXDnUfmCHvt2dcdqj8AwNcfC+xt1OGkgmQFvUu45qLRrTxjpGmW2kQP4dl+xwrH80s2/A6EgCgDW1DxNHpvi600m6ktoLWe0ebzppNh3hgAoJOOcmuhrh76yivviVpEWp21tcMukSO6NGHQOHXlQ3vnHeu4oAK4bx1bxX93bQPkNEhbcvXk9P0rua8w8Q6k934iuIYeCJRDuPtxx+NdWEpKpO0loceOlany9ztdGW20Xw9ZwM+AI9wB5Yk8/1rStLyK8Rmj3DacEMORWBa6bc3hDsSqf337j2rftLOKzi2R555JPU1nUjCO25tS5rJdEcJ8YtMF74Thuec2tyrEjsrAqf121B8GbiP/hHr6yUDfBcBycckMvGfxU12Piyw/tPwnqdoBlmt2ZR6svzD9QK8r+EN8YPE9xaE/Lc25IH+0pBH6FquFOMqUpW1R9FQftcsqQ/ld/6/E9tqtqFqb3Tbq0EhjM8Lxh16ruBGR9M1ZrFtvEUU9zcxmFkFvI0TdSzv5jIu0Y5B2nJ6A8c4OOY8M5b7N4gPg7/hEv8AhGl8z7N9j+2efH9m242+b13Z/ixtzmu7sLY2WnWtoZDIYIkjLt1baAMn64qnJ4g06OJpTK2xY0csUIHzttUZOACTxg9O+KfDrVpdkR2jiWd7c3EcZyu9eO/blh+dAHNpbeItG8W69f2WiR39tqLwtG5vViK7Iwp4IPfP5VuaVqGt3V20epaElhCEJEq3qy5bI4wAPfn2p0PiKzkjMjiSKM4KlkP3TkAtx8uWDADvj3FJd+IrW3LrHHLMyRtIdqHA2hDjPriRe1AGxjnPesbV9FfUtX0a9SVUXT53ldSOXyhXA/OpJtaQG0FvGHFxI8eZCybShwwxtJznI7dOtOGv6cY2fzWCiIzcxsMptLbhxyCAcfSgCv4R0e40HwtZaZdvE88AcM0RJU5dm4yB2PpWPc2uv6b421HVrDR47+3u7aGIZu1iKlM56g+tdCNcsTK0QaUyBzGFETZcgsDt45wUbp6VXi8TWb21u7LJ500cMnkou4r5hQD06F1oAbpuo67c3ypqHh6OygKnM4vllI9BtCjrW5WUPENgsJkkkYBQSxVGZQQpcrnHXaCcVftbqK8h82Ldt3MpDKVIIOCCD7igCas06Bph1I6gbRTck53EnGfXHTNFFNScdmJxT3RpUUUUhh1GDWJpXhLRNE1CW+0+xWG4lBBbcTgHqACcAfSiimpNKyLjUnFNRdk9zbqnJpVlKVLQDcpYqykqQWbccEc/eGaKKRAv9l2XkGEQBUKovykggIcrgjkEHnNJb6XZ2tz9ohiKy7dm7eTxhR3PXCLz14FFFACf2VYlkP2dfkGAMnBGSRkdDgkkZ6ZNMTRNPjUKtvwM9XYk5CggknkYVev90elFFAFlLS3jZWWIAozsp9C5y35k1VbQtNeLymtgU6Y3N0wRt6/dwSNvTnpRRQBK+lWT8mABgxYMrFSCWLEgg5GSx/M1Guh6cgwlsFACgAMw27duMc8fcTp/dFFFADjo2nnObZcFSCuTjkFScdM4JGeuOKtxxRwhhGoUMxc47knJNFFAH//Z';
+function renderReport() {
+  const v = id => esc($(id).value.trim());
+  const dd = $('r_date').value ? new Date($('r_date').value + 'T00:00:00') : null;
+  const dateline = dd ? `${dd.getFullYear()}.${pad(dd.getMonth() + 1)}.${pad(dd.getDate())}.(${DOW[dd.getDay()]})` : '';
+  const list = (id, cls = 'o', mark = 'ㅇ') => lines(id).map(l => `<div class="${cls}">${mark} ${esc(l)}</div>`).join('');
+  // "(소제목) 내용"이면 소제목을 굵게 (향후 추진방향)
+  const boldHead = id => lines(id).map(l => { const m = l.match(/^(\([^)]{1,30}\))\s*(.*)$/); return `<div class="o">ㅇ ${m ? `<b>${esc(m[1])}</b> ${esc(m[2])}` : esc(l)}</div>`; }).join('');
+
+  // 참석자 표: 같은 구분은 한 칸으로 합쳐요 (예: 청년재단 3명)
+  let peopleHtml = '';
+  const ppl = lines('r_people').map(l => l.split(/\s*[,，]\s*/));
+  if (ppl.length) {
+    const rows = []; let i = 0;
+    while (i < ppl.length) {
+      let j = i; while (j + 1 < ppl.length && ppl[j + 1][0] === ppl[i][0]) j++;
+      const span = j - i + 1;
+      for (let k = i; k <= j; k++) {
+        const p = ppl[k];
+        rows.push(`<tr>${k === i ? `<td rowspan="${span}">${esc(p[0])} ${span}명</td><td rowspan="${span}">${esc(p[1] || '')}</td>` : ''}<td>${esc(p[2] || '')}</td><td>${esc(p[3] || '')}</td></tr>`);
+      }
+      i = j + 1;
+    }
+    peopleHtml = `<table><colgroup><col style="width:18%"><col style="width:40%"><col style="width:14%"><col style="width:28%"></colgroup>
+      <tr><th colspan="2">역할</th><th>성함</th><th>소속</th></tr>${rows.join('')}</table>`;
+  }
+
+  // 세부일정: 날짜별 표. 위아래로 같은 장소·비고는 한 칸으로 합쳐요 ('-'는 합치지 않아요)
+  let schedHtml = '', buf = [];
+  const flush = () => {
+    if (!buf.length) return;
+    const span = (col, i) => { if (!buf[i][col] || buf[i][col] === '-') return 1; let n = 1; while (i + n < buf.length && buf[i + n][col] === buf[i][col]) n++; return n; };
+    const skip = { 1: new Set(), 3: new Set() };
+    const trs = buf.map((c, i) => {
+      const cell = col => { if (skip[col].has(i)) return ''; const n = span(col, i); for (let k = 1; k < n; k++) skip[col].add(i + k); return `<td${n > 1 ? ` rowspan="${n}"` : ''}>${esc(c[col] || (col === 3 ? '-' : ''))}</td>`; };
+      return `<tr><td>${esc(c[0] || '')}</td>${cell(1)}<td>${esc(c[2] || '')}</td>${cell(3)}</tr>`;
+    }).join('');
+    schedHtml += `<table><colgroup><col style="width:17%"><col style="width:22%"><col style="width:41%"><col style="width:20%"></colgroup><tr><th>시간</th><th>장소</th><th>주요 내용</th><th>비고</th></tr>${trs}</table>`;
+    buf = [];
+  };
+  lines('r_sched').forEach(l => {
+    if (l.startsWith('#')) { flush(); schedHtml += `<div class="o">ㅇ ${esc(l.replace(/^#\s*/, ''))}</div>`; }
+    else buf.push(l.split(/\s*[,，]\s*/));
+  });
+  flush();
+
+  // 주요논의 결과
+  const circled = ['①','②','③','④','⑤','⑥','⑦','⑧','⑨','⑩']; let ci = 0;
+  const resultHtml = lines('r_result').map(l => l.startsWith('#') ? `<div class="o" style="font-weight:700;padding-left:2mm;text-indent:0">${circled[ci++] || '-'} ${esc(l.replace(/^#\s*/, ''))}</div>`
+    : l.startsWith('※') ? `<div class="k">${esc(l)}</div>` : `<div class="o">ㅇ ${esc(l.replace(/^[-ㅇo]\s*/, ''))}</div>`).join('');
+
+  const sec = (title, body) => body ? `<h3>□ ${title}</h3>${body}` : '';
+  const overview = [
+    ['행 사 명', v('r_event')], ['주　　제', v('r_theme')], ['일　　시', v('r_when')], ['장　　소', v('r_where')], ['참석대상', v('r_who')],
+  ].filter(x => x[1]).map(x => `<div class="o" style="padding-left:31mm;text-indent:-29mm">ㅇ <b class="lab">(<span>${((t) => t.length < 4 ? [...t].join(' ') : t)(x[0].replace(/[\s　]/g, ''))}</span>)</b> ${x[1]}</div>`).join('');
+
+  // 붙임: 사진, 업무추진비 집행내역
+  let n = 0; const att = [];
+  if (PHOTOS.length) att.push(`<div class="page rp"><div class="att"><span class="tag">붙임 ${++n}</span><span class="ttl">${v('r_att') || '주요 사진'}</span></div>
+    ${PHOTOS.map(p => `<div class="phcap">${esc(p.cap || '')}</div><div class="phimg"><img src="${p.img}" alt=""></div>`).join('')}</div>`);
+  const ex = expPageHtml(++n);
+  if (ex) att.push(ex); else n--;
+
+  $('reportDocs').innerHTML = `<div class="page rp" id="reportPage">
+    <div class="logo"><img src="${LOGO}" alt="청년재단"></div>
+    <div class="titlebox">${v('r_title') || '(사업명)'}<br>${v('r_suffix')}</div>
+    <div class="dateline">&lt;${dateline}, 청년재단 ${esc(S.settings.s_team || '')}&gt;</div>
+    ${sec('추진목적', list('r_purpose'))}
+    ${sec('행사개요', overview + peopleHtml + (lines('r_content').length ? `<div class="o">ㅇ <b>(주요내용)</b></div>${list('r_content', 'd', '-')}` : ''))}
+    ${sec('세부일정', schedHtml)}
+    ${sec('주요논의 결과', resultHtml)}
+    ${sec('정책적 시사점', list('r_implic'))}
+    ${sec('향후 추진방향', boldHead('r_next'))}
+    ${budgetHtml()}
+  </div>${att.join('')}`;
+}
+
+const DRAFT_SCHEMA = {
+  type: 'object', additionalProperties: false,
+  required: ['title','event','theme','purpose','content','result','implic','next'],
+  properties: {
+    title: { type: 'string' }, event: { type: 'string' }, theme: { type: 'string' },
+    purpose: { type: 'array', items: { type: 'string' } },
+    content: { type: 'array', items: { type: 'string' } },
+    result: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['heading','points'],
+      properties: { heading: { type: 'string' }, points: { type: 'array', items: { type: 'string' } } } } },
+    implic: { type: 'array', items: { type: 'string' } },
+    next: { type: 'array', items: { type: 'string' } },
+  },
+};
+async function draftReport() {
+  if (!PF.sample && !S.settings.s_key) { uiAlert('초안 쓰기는 Claude가 필요해요. 설정에서 Claude API 키를 넣어 주세요.'); return; }
+  const memo = await uiPrompt('행사 내용을 자유롭게 메모해 주세요. (무엇을 했는지, 누가 왔는지, 논의된 내용, 다음 계획 등)\n지금 칸에 적힌 내용도 함께 참고해요.');
+  if (!memo) return;
+  const btn = $('draftBtn'); btn.disabled = true; $('draftHint').textContent = '초안을 쓰는 중이에요… (30초~1분)';
+  try {
+    const cur = R_IDS.map(id => `${id}: ${$(id).value}`).join('\n');
+    const spend = S.receipts.map(r => `${r.date} ${r.merchant} ${won(r.amount)}원 ${r.purpose}`).join('\n');
+    const ask = `청년재단 내부 결과보고서 초안을 써 주세요. 개조식 공문체로, 문장은 "~ 모색", "~ 필요", "~ 확인"처럼 명사형으로 끝내요.
+메모에 없는 사실(숫자, 이름, 성과)은 지어내지 말고, 모르는 칸은 빈 문자열이나 빈 배열로 두세요.
+result는 소제목(heading)마다 2~3개의 요점(points)으로 정리해요. implic(정책적 시사점)은 3~4개, next(향후 추진방향)는 "(소제목) 내용" 모양으로 써요.
+
+[메모]
+${memo}
+
+[지금 입력된 내용]
+${cur}
+
+[지출 내역]
+${spend}`;
+    const d = PF.sample
+      ? await PF.sample.json(ask + '\n\n다른 말 없이 이 모양의 JSON 하나만 답해 주세요:\n{"title":"","event":"","theme":"","purpose":[""],"content":[""],"result":[{"heading":"","points":[""]}],"implic":[""],"next":[""]}')
+      : await askClaudeJSON([{ type: 'text', text: ask }], DRAFT_SCHEMA);
+    const arr = v => Array.isArray(v) ? v.map(String) : [];
+    const LABEL = { r_title: '사업명', r_event: '행사명', r_theme: '주제', r_purpose: '추진목적', r_content: '주요내용', r_result: '주요논의 결과', r_implic: '정책적 시사점', r_next: '향후 추진방향' };
+    const setIf = async (id, val) => { if (val && (!$(id).value.trim() || await uiConfirm(`'${LABEL[id]}' 칸에 이미 적힌 내용이 있어요. 초안으로 바꿀까요?`))) $(id).value = val; };
+    await setIf('r_title', String(d.title || '')); await setIf('r_event', String(d.event || '')); await setIf('r_theme', String(d.theme || ''));
+    await setIf('r_purpose', arr(d.purpose).join('\n')); await setIf('r_content', arr(d.content).join('\n'));
+    await setIf('r_result', (Array.isArray(d.result) ? d.result : []).map(x => `# ${String(x.heading || '')}\n${arr(x.points).join('\n')}`).join('\n'));
+    await setIf('r_implic', arr(d.implic).join('\n'));
+    await setIf('r_next', arr(d.next).join('\n'));
+    saveReport(); renderReport();
+    $('draftHint').textContent = '초안을 넣었어요. 사실과 다른 곳이 없는지 꼭 확인해 주세요.';
+  } catch (e) { $('draftHint').textContent = '초안 쓰기 실패: ' + (e.code === 'not_granted' ? 'Claude 사용을 허용하지 않았어요' : (e.message || e.code)); }
+  btn.disabled = false;
+}
+
+const reportName = () => ($('r_title').value.trim() || '결과보고').replace(/[\\/:*?"<>|「」]/g, '').slice(0, 60) + '_결과보고';
+async function downloadDoc() {
+  renderReport();
+  const css = [...document.styleSheets].map(s => { try { return [...s.cssRules].map(r => r.cssText).join('\n'); } catch (e) { return ''; } }).join('\n');
+  const html = `<html><head><meta charset="utf-8"><style>${css} .page{box-shadow:none;width:auto;min-height:0;padding:0}</style></head><body>${$('reportPage').outerHTML}</body></html>`;
+  if (PF.downloads) {
+    // 게시된 페이지에서는 .doc를 받을 수 없어서 .html로 받아요. 한글·워드에서 열면 바로 고칠 수 있어요.
+    try { await PF.downloads.save({ filename: reportName() + '.html', data: html }); }
+    catch (e) { if (e.code !== 'declined') uiAlert('파일을 저장하지 못했어요: ' + (e.message || e.code)); }
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + html], { type: 'application/msword' }));
+  a.download = reportName() + '.doc';
+  a.click();
+}
+
+/* PDF 저장: 게시된 페이지에서는 인쇄 창이 막혀 있어서 문서를 그림으로 떠서 PDF를 만들어요.
+   내 컴퓨터에서 파일로 열었을 때는 인쇄 창을 열어요('PDF로 저장' 선택). */
+function loadScript(src) {
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error(src + ' 불러오기 실패')); document.head.appendChild(s); });
+}
+/* 쪽 번호: PDF는 문서 한 장(.page)을 A4 높이로 잘라 한 쪽씩 넣어요. 화면 오른쪽 '1쪽' 표시가 PDF 쪽 번호와 같아요. */
+function pageParts(el) { const ph = el.offsetWidth * 297 / 210; return Math.max(1, Math.ceil((el.offsetHeight - 2) / ph)); }
+function updatePageMarks(cid) {
+  const box = $(cid); if (!box) return;
+  const pages = [...box.querySelectorAll(':scope .page')];
+  let n = 0; const marks = [];
+  for (const el of pages) { const parts = pageParts(el), ph = el.offsetWidth * 297 / 210;
+    for (let i = 0; i < parts; i++) marks.push([++n, el.offsetTop + i * ph, el.offsetLeft + el.offsetWidth + 8, i ? el.offsetLeft : -1, el.offsetWidth]); }
+  const sig = marks.map(m => m.join(',')).join(';');
+  document.querySelectorAll(`.pageTotal[data-cid="${cid}"]`).forEach(t => t.textContent = n ? `/ 전체 ${n}쪽` : '');
+  if (box._sig === sig && box.querySelector(':scope > .pmark')) return;
+  box._sig = sig;
+  box.querySelectorAll(':scope > .pmark, :scope > .pcut').forEach(m => m.remove());
+  if (!pages.length || !pages[0].offsetWidth) return;
+  for (const [k, top, left, cutL, w] of marks) {
+    if (cutL >= 0) { const c = document.createElement('div'); c.className = 'pcut'; c.style.cssText = `top:${top}px;left:${cutL}px;width:${w}px`; box.appendChild(c); }
+    const m = document.createElement('span'); m.className = 'pmark'; m.textContent = k + '쪽'; m.style.top = (top + 6) + 'px'; m.style.left = left + 'px'; box.appendChild(m); }
+}
+// "1-3, 5, 7~8" → [1,2,3,5,7,8]. 비우면 null(전체). 잘못 쓰면 오류 문구를 돌려줘요.
+function parsePages(txt, total) {
+  txt = (txt || '').trim(); if (!txt) return null;
+  const set = new Set();
+  for (const part of txt.split(/[,，\s]+/).filter(Boolean)) {
+    const m = part.match(/^(\d+)(?:\s*[-~–]\s*(\d*))?쪽?$/);
+    if (!m) return `'${part}'를 알아보지 못했어요. 예) 1-3, 5`;
+    const a = +m[1], b = m[2] === undefined ? a : (m[2] === '' ? total : +m[2]);
+    if (a < 1 || b < a) return `'${part}' 범위가 잘못됐어요.`;
+    if (a > total) return `${a}쪽은 없어요. 전체 ${total}쪽이에요.`;
+    for (let i = a; i <= Math.min(b, total); i++) set.add(i);
+  }
+  return [...set].sort((x, y) => x - y);
+}
+const pageSelOf = cid => document.querySelector(`.pageSel[data-cid="${cid}"]`);
+function pageSelText(sel) { // [1,2,3,5] → "1-3,5" (파일 이름용)
+  const out = []; for (let i = 0; i < sel.length; i++) { let j = i; while (sel[j + 1] === sel[j] + 1) j++; out.push(j > i ? `${sel[i]}-${sel[j]}` : `${sel[i]}`); i = j; } return out.join(',');
+}
+['form2Docs', 'reportDocs', 'expDocs'].forEach(cid => {
+  let t; const run = () => { clearTimeout(t); t = setTimeout(() => updatePageMarks(cid), 150); };
+  new MutationObserver(muts => { if (muts.every(m => [...m.addedNodes, ...m.removedNodes].every(n => n.classList?.contains('pmark') || n.classList?.contains('pcut')))) return; run(); })
+    .observe($(cid), { childList: true, subtree: true, characterData: true });
+  new ResizeObserver(run).observe($(cid));
+  pageSelOf(cid)?.addEventListener('input', e => e.target.classList.remove('bad'));
+});
+async function savePdf(containerId, name) {
+  renderAll();
+  const pages = [...document.querySelectorAll('#' + containerId + ' .page')];
+  if (!pages.length) { uiAlert('저장할 문서가 없어요. 먼저 영수증을 올려 주세요.'); return; }
+  const total = pages.reduce((t, el) => t + pageParts(el), 0);
+  const selIn = pageSelOf(containerId);
+  const want = parsePages(selIn?.value, total);
+  if (typeof want === 'string') { selIn.classList.add('bad'); uiAlert('쪽 번호를 확인해 주세요.\n' + want); return; }
+  selIn?.classList.remove('bad');
+  if (want && !PF.downloads) { uiAlert(`인쇄 창이 열리면 '페이지'에서 ${pageSelText(want)} 를 골라 주세요.`); }
+  if (want && want.length < total) name += `_${pageSelText(want)}쪽`;
+  if (!PF.downloads) { window.print(); return; }
+  const btn = document.activeElement; const label = btn?.textContent;
+  try {
+    if (btn) { btn.disabled = true; btn.textContent = 'PDF 만드는 중…'; }
+    if (!window.html2canvas) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+    if (!window.jspdf) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+    const pdf = new jspdf.jsPDF({ unit: 'mm', format: 'a4' });
+    let first = true, no = 0;
+    document.body.classList.add('capturing');
+    for (const el of pages) {
+      const parts = pageParts(el);
+      if (want && !want.some(k => k > no && k <= no + parts)) { no += parts; continue; } // 고른 쪽이 없는 문서는 그리지 않아요
+      const c = await html2canvas(el, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
+      // A4 비율로 잘라서 한 쪽씩 넣어요 (결과보고가 길면 여러 쪽)
+      const pageH = Math.round(c.width * 297 / 210);
+      for (let y = 0; y < c.height - 4; y += pageH) {
+        no++; if (want && !want.includes(no)) continue;
+        const h = Math.min(pageH, c.height - y);
+        const part = document.createElement('canvas'); part.width = c.width; part.height = pageH;
+        const g = part.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, part.width, part.height);
+        g.drawImage(c, 0, y, c.width, h, 0, 0, c.width, h);
+        if (!first) pdf.addPage(); first = false;
+        pdf.addImage(part.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 210, 297);
+      }
+    }
+    await PF.downloads.save({ filename: name + '.pdf', data: pdf.output('blob') });
+  } catch (e) {
+    if (e.code !== 'declined') uiAlert('PDF를 만들지 못했어요: ' + (e.message || e.code));
+  } finally {
+    document.body.classList.remove('capturing');
+    if (btn) { btn.disabled = false; btn.textContent = label; }
+  }
+}
+
+/* ================= ④ 업무추진비 집행내역 ================= */
+function expPageHtml(attNo) {
+  const rs = S.receipts.filter(r => !r.busy && r.cat && r.cat.startsWith('203')).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  if (!rs.length) return '';
+  const card = rs.filter(r => r.payType !== '현금'), cash = rs.filter(r => r.payType === '현금');
+  const sum = a => a.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+  return `<div class="page ex">
+    ${attNo ? `<div class="att rp" style="display:flex;align-items:center;gap:4mm;margin:0 0 5mm;font-weight:700"><span class="tag" style="background:#1f3b8f;color:#fff;padding:1mm 4mm;font-size:12pt">붙임 ${attNo}</span></div>` : ''}
+    <h2>업무추진비 집행내역</h2>
+    <table>
+      <colgroup><col style="width:14%"><col style="width:21%"><col style="width:17%"><col style="width:19%"><col style="width:9%"><col style="width:7%"><col style="width:13%"></colgroup>
+      <tr><th>사용일자</th><th>집행내역<br>(목적)</th><th>사용처<br>(장소)</th><th>집행<br>대상자</th><th>집행구분</th><th>인원<br>(명)</th><th>집행금액<br>(원)</th></tr>
+      ${rs.map(r => `<tr><td>${esc(r.date)}</td><td>${esc(r.purpose)}</td><td>${esc(r.merchant)}</td><td>${esc(r.partner)}</td><td>${esc(r.payType)}</td><td>${esc(r.people)}</td><td class="r">${won(r.amount)}</td></tr>`).join('')}
+      <tr><th>계</th><td colspan="3" style="text-align:left">· 카드 ${card.length}회<br>· 현금 ${cash.length}회</td><td></td><td></td><td class="r">· 카드 ${won(sum(card))}<br>· 현금 ${won(sum(cash))}</td></tr>
+    </table>
+  </div>`;
+}
+function renderExpList() {
+  if ($('khQuick') && document.activeElement !== $('khQuick')) $('khQuick').value = S.settings.s_kwanhang || '';
+  $('expDocs').innerHTML = `<div class="page rp"><div id="budgetBlock">${budgetHtml()}</div></div>` + expPageHtml(0);
+}
+
+/* ================= 공통 ================= */
+/* ================= 직접 고친 칸: 글씨 크기·줄 간격·내용 기억 =================
+   문서의 편집 칸을 누르면 위에 도구가 떠요. 글자를 골라서 누르면 고른 글자만, 아니면 칸 전체에 적용돼요.
+   고친 내용과 모양은 저장해 두었다가, 탭을 옮기거나 다시 열어도 그대로 보여줘요
+   (영수증 내용이 바뀌어 원래 칸 내용이 달라지면 새 내용으로 다시 채워요). */
+let EDITS = {}; try { EDITS = JSON.parse(localStorage.getItem('rcpt.edits') || '{}'); } catch (e) {}
+const saveEdits = () => { try { localStorage.setItem('rcpt.edits', JSON.stringify(EDITS)); } catch (e) {} };
+function enhanceEditables(cid) {
+  const root = $(cid); if (!root) return;
+  // 문서의 문장·제목·표 칸을 모두 직접 고칠 수 있게 해요 (사진 칸은 빼요)
+  root.querySelectorAll('.page h3, .page .o, .page .d, .page .k, .page .dateline, .page .titlebox, .page .codes, .page td, .page th, .page .f2-cap').forEach(el => {
+    if (el.closest('[contenteditable]') || el.querySelector('img, [contenteditable]')) return;
+    el.setAttribute('contenteditable', '');
+  });
+  root.querySelectorAll('[contenteditable]').forEach((el, i) => {
+    const key = `${cid}:${i}`, base = el.innerHTML, ed = EDITS[key];
+    el.dataset.ek = key; el._base = base;
+    if (ed && ed.base === base) { if (ed.html != null) el.innerHTML = ed.html; if (ed.style) el.style.cssText = ed.style; }
+    else if (ed) delete EDITS[key];
+  });
+}
+function rememberEdit(el) {
+  const key = el.dataset.ek; if (!key) return;
+  const changed = el.innerHTML !== el._base, st = el.style.cssText;
+  if (!changed && !st) delete EDITS[key]; else EDITS[key] = { base: el._base, html: changed ? el.innerHTML : null, style: st };
+  saveEdits();
+}
+['renderForm2', 'renderReport', 'renderExpList'].forEach((fn, j) => {
+  const orig = window[fn], cid = ['form2Docs', 'reportDocs', 'expDocs'][j];
+  window[fn] = function () { const r = orig.apply(this, arguments); enhanceEditables(cid); return r; };
+});
+let etbEl = null;
+const pxToPt = px => Math.round(px * 0.75 * 2) / 2;
+function etbShow(el) {
+  etbEl = el; const bar = $('etb'); bar.classList.add('show');
+  const cs = getComputedStyle(el), fs = parseFloat(cs.fontSize);
+  $('etbFs').textContent = pxToPt(fs) + 'pt';
+  $('etbLh').textContent = (cs.lineHeight === 'normal' ? 1.5 : parseFloat(cs.lineHeight) / fs).toFixed(1);
+  $('etbLs').textContent = (cs.letterSpacing === 'normal' ? 0 : parseFloat(cs.letterSpacing) / fs * 100).toFixed(0) + '%';
+  const r = el.getBoundingClientRect(), bw = bar.offsetWidth;
+  bar.style.left = Math.max(6, Math.min(innerWidth - bw - 6, r.left)) + 'px';
+  bar.style.top = (r.top > 46 ? r.top - 40 : Math.min(innerHeight - 40, r.bottom + 6)) + 'px';
+}
+document.addEventListener('focusin', e => { const el = e.target.closest?.('.page [contenteditable]'); if (el) etbShow(el); });
+document.addEventListener('focusout', e => setTimeout(() => { const a = document.activeElement; if (!a?.closest?.('.page [contenteditable]') && !a?.closest?.('#etb')) $('etb').classList.remove('show'); }, 150));
+document.addEventListener('input', e => { const el = e.target.closest?.('.page [contenteditable]'); if (el) rememberEdit(el); });
+window.addEventListener('scroll', () => { if (etbEl && $('etb').classList.contains('show')) etbShow(etbEl); }, true);
+$('etb').addEventListener('mousedown', e => e.preventDefault()); // 누르는 동안 편집 칸의 커서·선택이 풀리지 않게
+$('etb').addEventListener('click', e => {
+  const a = e.target.closest('button')?.dataset.a, el = etbEl; if (!a || !el) return;
+  const sel = getSelection(), range = sel.rangeCount ? sel.getRangeAt(0) : null;
+  const picked = range && !range.collapsed && el.contains(range.commonAncestorContainer);
+  if (a === 'reset') { el.style.cssText = ''; el.innerHTML = el._base; }
+  else if (a === 'b') document.execCommand('bold');
+  else if (a[0] === 'f' && picked) {
+    // 고른 글자만 크기 바꾸기
+    const startEl = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
+    const cur = pxToPt(parseFloat(getComputedStyle(startEl).fontSize)), nx = Math.max(6, cur + (a === 'fs+' ? 1 : -1));
+    const span = document.createElement('span'); span.style.fontSize = nx + 'pt';
+    span.appendChild(range.extractContents()); range.insertNode(span);
+    span.querySelectorAll('span').forEach(x => { if (x.style.fontSize) x.style.fontSize = ''; });
+    sel.removeAllRanges(); const nr = document.createRange(); nr.selectNodeContents(span); sel.addRange(nr);
+  } else {
+    const cs = getComputedStyle(el), fs = parseFloat(cs.fontSize);
+    if (a[0] === 'f') el.style.fontSize = Math.max(6, pxToPt(fs) + (a === 'fs+' ? 1 : -1)) + 'pt';
+    if (a[0] === 'l' && a[1] === 'h') { const lh = cs.lineHeight === 'normal' ? 1.5 : parseFloat(cs.lineHeight) / fs; el.style.lineHeight = Math.max(0.8, Math.round((lh + (a === 'lh+' ? 0.1 : -0.1)) * 10) / 10); }
+    if (a[0] === 'l' && a[1] === 's') { const ls = cs.letterSpacing === 'normal' ? 0 : parseFloat(cs.letterSpacing) / fs; el.style.letterSpacing = (Math.round((ls + (a === 'ls+' ? 0.01 : -0.01)) * 100) / 100) + 'em'; }
+  }
+  rememberEdit(el); etbShow(el);
+});
+
+/* ================= 글꼴 =================
+   문서 전체 글꼴(②·③·④ 탭 위)과, 편집 도구에서 고른 칸·글자의 글꼴을 바꿔요.
+   한글 전용 글꼴(휴먼명조, HY헤드라인M, 함초롬 등)은 이 컴퓨터에 깔려 있어야 보여요.
+   '(웹)' 글꼴은 어느 컴퓨터에서나 똑같이 보이고 PDF에도 그대로 들어가요. */
+const FONTS = [
+  ['', '양식 기본 글꼴'],
+  ['"Malgun Gothic","맑은 고딕",sans-serif', '맑은 고딕'],
+  ['"Batang","바탕",serif', '바탕'],
+  ['"Gulim","굴림",sans-serif', '굴림'],
+  ['"Dotum","돋움",sans-serif', '돋움'],
+  ['"휴먼명조","HY견명조","Batang",serif', '휴먼명조'],
+  ['"HY헤드라인M","Malgun Gothic",sans-serif', 'HY헤드라인M'],
+  ['"함초롬바탕","HCR Batang","Batang",serif', '함초롬바탕'],
+  ['"함초롬돋움","HCR Dotum","Dotum",sans-serif', '함초롬돋움'],
+  ['"Nanum Gothic",sans-serif', '나눔고딕 (웹)'],
+  ['"Nanum Myeongjo",serif', '나눔명조 (웹)'],
+  ['"Noto Sans KR",sans-serif', '본고딕 (웹)'],
+  ['"Noto Serif KR",serif', '본명조 (웹)'],
+  ['"Gowun Batang",serif', '고운바탕 (웹)'],
+];
+const fontOpts = first => FONTS.map(([v, l], i) => `<option value="${esc(v)}">${i === 0 ? first : esc(l)}</option>`).join('');
+let DOCFONT = {}; try { DOCFONT = JSON.parse(localStorage.getItem('rcpt.fonts') || '{}'); } catch (e) {}
+function applyDocFont() {
+  let st = $('docFontStyle'); if (!st) { st = document.createElement('style'); st.id = 'docFontStyle'; document.head.appendChild(st); }
+  // 문서 안 모든 글자에 적용해요. 편집 도구로 따로 고른 칸·글자(직접 지정한 글꼴)는 그대로 둬요.
+  st.textContent = Object.entries(DOCFONT).filter(([, v]) => v).map(([c, v]) => `#${c} .page, #${c} .page * { font-family:${v}; }`).join('\n');
+}
+document.querySelectorAll('.docFont').forEach(sel => {
+  sel.innerHTML = fontOpts('양식 기본 글꼴'); sel.value = DOCFONT[sel.dataset.cid] || '';
+  sel.addEventListener('change', () => { DOCFONT[sel.dataset.cid] = sel.value; localStorage.setItem('rcpt.fonts', JSON.stringify(DOCFONT)); applyDocFont(); });
+});
+applyDocFont();
+// 편집 도구의 글꼴: 고른 글자가 있으면 그 글자만, 없으면 칸 전체
+$('etbFont').innerHTML = fontOpts('글꼴…');
+let etbRange = null;
+document.addEventListener('selectionchange', () => {
+  const sel = getSelection(); if (!sel.rangeCount || !etbEl) return;
+  const r = sel.getRangeAt(0); if (etbEl.contains(r.commonAncestorContainer)) etbRange = r.cloneRange();
+});
+$('etbFont').addEventListener('mousedown', e => e.stopPropagation()); // 목록은 열려야 해요
+$('etbFont').addEventListener('change', e => {
+  const el = etbEl, v = e.target.value; if (!el) return;
+  if (etbRange && !etbRange.collapsed && el.contains(etbRange.commonAncestorContainer)) {
+    const span = document.createElement('span'); span.style.fontFamily = v || 'inherit';
+    span.appendChild(etbRange.extractContents()); etbRange.insertNode(span);
+    span.querySelectorAll('span').forEach(x => { if (x.style.fontFamily) x.style.fontFamily = ''; });
+  } else el.style.fontFamily = v;
+  rememberEdit(el); e.target.value = ''; etbRange = null; el.focus(); etbShow(el);
+});
+
+function renderAll() {
+  const t = document.querySelector('section.tab.active')?.id;
+  if (t === 'tab-form2') renderForm2();
+  if (t === 'tab-report') renderReport();
+  if (t === 'tab-expList') renderExpList();
+}
+window.addEventListener('beforeunload', e => { if (S.receipts.length) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeprint', renderAll);
+
+$('ruleTable').innerHTML = '<tr><th>항목</th><th>기준</th></tr>' + RULE_ROWS.map(r => `<tr><td style="white-space:nowrap">${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+loadSettings(); loadReport(); renderPhotos(); updateKeyBanner(); renderReceipts();
+SETTING_IDS.forEach(id => $(id).addEventListener('change', () => saveSettings(false)));
+</script>
+</body>
+</html>

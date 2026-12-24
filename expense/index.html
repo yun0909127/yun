@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>지출결의서 자동 작성기</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --panel: #fff; --line: #dfe1e6; --text: #1f2328; --muted: #6b7280;
+    --accent: #2457c5; --accent-soft: #e8eefb;
+    --ok: #1a7f4b; --ok-bg: #e6f4ec; --warn: #9a5b00; --warn-bg: #fff4e0; --bad: #b42318; --bad-bg: #fde8e7;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; background: var(--bg); color: var(--text); font-size: 14px; }
+  header { background: var(--panel); border-bottom: 1px solid var(--line); padding: 14px 24px; display: flex; align-items: center; gap: 24px; position: sticky; top: 0; z-index: 10; }
+  header h1 { font-size: 18px; margin: 0; }
+  nav { display: flex; gap: 4px; }
+  nav button { border: 0; background: none; padding: 8px 14px; border-radius: 6px; font: inherit; cursor: pointer; color: var(--muted); }
+  nav button.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  main { max-width: 1280px; margin: 0 auto; padding: 20px 24px 60px; }
+  section.tab { display: none; }
+  section.tab.active { display: block; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; }
+  .card h2 { font-size: 15px; margin: 0 0 12px; }
+  .card h2 small { font-weight: 400; color: var(--muted); margin-left: 6px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 14px; }
+  label.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  input, select, textarea { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; background: #fff; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  textarea { width: 100%; resize: vertical; }
+  #receiptInput { min-height: 150px; font-family: Consolas, "D2Coding", monospace; line-height: 1.6; }
+  .btn { border: 1px solid var(--line); background: #fff; padding: 8px 14px; border-radius: 6px; font: inherit; cursor: pointer; }
+  .btn:hover { background: #f7f8fa; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn.danger { color: var(--bad); }
+  .btn.sm { padding: 4px 9px; font-size: 12px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .hint { color: var(--muted); font-size: 12px; line-height: 1.6; }
+  .hint code { background: #f0f1f4; padding: 1px 5px; border-radius: 4px; }
+  table.data { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.data th, table.data td { border-bottom: 1px solid var(--line); padding: 6px 6px; text-align: left; vertical-align: top; }
+  table.data th { background: #f7f8fa; font-weight: 600; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  table.data input, table.data select, table.data textarea { width: 100%; padding: 5px 6px; font-size: 13px; }
+  table.data td.num input { text-align: right; }
+  .badge { display: inline-block; padding: 2px 7px; border-radius: 10px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .badge.ok { background: var(--ok-bg); color: var(--ok); }
+  .badge.warn { background: var(--warn-bg); color: var(--warn); }
+  .badge.bad { background: var(--bad-bg); color: var(--bad); }
+  .badge.info { background: var(--accent-soft); color: var(--accent); }
+  ul.msgs { margin: 4px 0 0; padding-left: 16px; font-size: 12px; line-height: 1.5; }
+  ul.msgs li.bad { color: var(--bad); } ul.msgs li.warn { color: var(--warn); } ul.msgs li.info { color: var(--accent); }
+  .summary { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; margin-bottom: 10px; }
+  .summary b { font-size: 16px; }
+  .empty { text-align: center; color: var(--muted); padding: 30px 0; }
+  .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #1f2328; color: #fff; padding: 10px 18px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 50; }
+  .toast.show { opacity: 1; }
+
+  /* ===== 지출결의서 문서 ===== */
+  #docs { display: flex; flex-direction: column; align-items: center; gap: 24px; }
+  .doc { width: 210mm; min-height: 297mm; background: #fff; padding: 16mm 14mm; box-shadow: 0 2px 10px rgba(0,0,0,.12); color: #000; font-family: "Batang", "바탕", "Malgun Gothic", serif; font-size: 12.5px; }
+  .doc .top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; }
+  .doc h1 { font-size: 26px; letter-spacing: 12px; margin: 18px 0 0; font-weight: 700; }
+  .doc .org { font-size: 13px; margin-top: 6px; }
+  .doc table { width: 100%; border-collapse: collapse; }
+  .doc td, .doc th { border: 1px solid #000; padding: 5px 7px; }
+  .doc th { background: #f0f0f0; font-weight: 700; white-space: nowrap; }
+  .doc table.approve { width: auto; }
+  .doc table.approve th { writing-mode: vertical-rl; padding: 4px 3px; letter-spacing: 4px; }
+  .doc table.approve td { width: 64px; text-align: center; font-size: 11px; }
+  .doc table.approve td.sign { height: 52px; }
+  .doc .sec { margin-top: 10px; }
+  .doc .sec-title { font-weight: 700; margin: 12px 0 4px; font-size: 13px; }
+  .doc .r { text-align: right; } .doc .c { text-align: center; }
+  .doc .amt-big { font-size: 15px; font-weight: 700; }
+  .doc ul { margin: 0; padding-left: 18px; line-height: 1.7; }
+  .doc .closing { text-align: center; margin-top: 22px; line-height: 2.2; font-size: 13px; }
+  .doc .closing .who { margin-top: 6px; }
+
+  @media print {
+    @page { size: A4; margin: 0; }
+    body { background: #fff; }
+    header, .no-print, section.tab:not(#tab-doc) { display: none !important; }
+    main { padding: 0; max-width: none; }
+    section#tab-doc { display: block !important; }
+    #docs { gap: 0; }
+    .doc { box-shadow: none; page-break-after: always; break-after: page; }
+    .doc:last-child { page-break-after: auto; break-after: auto; }
+  }
+</style>
+</head>
+<body>
+<header class="no-print">
+  <h1>📄 지출결의서 자동 작성기</h1>
+  <nav>
+    <button data-tab="write" class="active">① 영수증 입력</button>
+    <button data-tab="doc">② 결의서 미리보기</button>
+    <button data-tab="rules">③ 예산 규정 설정</button>
+    <button data-tab="history">④ 작성 이력</button>
+  </nav>
+</header>
+
+<main>
+  <!-- ① 입력 -->
+  <section class="tab active" id="tab-write">
+    <div class="card">
+      <h2>기본 정보 <small>한 번 입력하면 저장됩니다</small></h2>
+      <div class="grid">
+        <label class="f">재단명<input id="m-org"></label>
+        <label class="f">사업명<input id="m-project"></label>
+        <label class="f">부서<input id="m-dept"></label>
+        <label class="f">작성자<input id="m-writer"></label>
+        <label class="f">작성일<input id="m-date" type="date"></label>
+        <label class="f">지급처 (공통, 선택)<input id="m-payee" placeholder="비우면 내역의 거래처 사용"></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>영수증 제목 붙여넣기 <small>한 줄에 영수증 1건</small></h2>
+      <textarea id="receiptInput" placeholder="12/10 스타벅스 사업회의 음료 5명 45,000원
+12/11 KTX 서울-대전 출장 23,700
+2026.12.12 오피스디포 복사용지 A4 3박스 38,400원
+12/13 홍길동 강사료 특강 300,000원
+12/14 현수막 제작 인쇄 88,000원"></textarea>
+      <p class="hint">날짜(<code>12/10</code>, <code>2026.12.10</code>), 금액(<code>45,000</code>, <code>45000원</code>), 인원(<code>5명</code>)은 자동으로 뽑아내고, 나머지는 영수증 제목으로 씁니다. 엑셀에서 복사한 줄도 그대로 붙여 넣을 수 있습니다.</p>
+      <div class="row">
+        <button class="btn primary" id="btnParse">자동 분류하기</button>
+        <button class="btn" id="btnAppend">기존 목록에 추가</button>
+        <button class="btn" id="btnAddRow">빈 줄 추가</button>
+        <button class="btn danger" id="btnClear">목록 비우기</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>분류 결과 및 규정 검토</h2>
+      <div class="summary" id="summary"></div>
+      <div style="overflow-x:auto">
+        <table class="data" id="itemsTable">
+          <thead><tr>
+            <th style="width:110px">일자</th><th style="min-width:180px">영수증 제목</th><th style="width:110px">거래처</th>
+            <th style="width:110px">금액(원)</th><th style="min-width:170px">예산과목</th><th style="width:120px">증빙</th>
+            <th style="width:110px">결제수단</th><th style="width:60px">인원</th><th style="min-width:220px">규정 검토</th><th></th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="row" style="margin-top:14px">
+        <label class="row" style="gap:6px"><input type="checkbox" id="optGroup" checked> 예산과목별로 결의서 나누기</label>
+        <span style="flex:1"></span>
+        <button class="btn primary" id="btnMakeDoc">지출결의서 만들기 →</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ② 결의서 -->
+  <section class="tab" id="tab-doc">
+    <div class="card no-print">
+      <div class="row">
+        <span id="docInfo" class="hint"></span>
+        <span style="flex:1"></span>
+        <button class="btn" data-goto="write">← 입력으로</button>
+        <button class="btn" id="btnSaveHistory">이력에 저장 (예산 집행 반영)</button>
+        <button class="btn primary" id="btnPrint">인쇄 / PDF 저장</button>
+      </div>
+      <p class="hint" style="margin:8px 0 0">PDF로 저장하려면 인쇄 창에서 대상을 "PDF로 저장"으로 고르세요. 여백은 "없음" 또는 "기본값", 배경 그래픽은 켜 두세요.</p>
+    </div>
+    <div id="docs"><div class="empty">① 영수증 입력에서 "지출결의서 만들기"를 누르세요.</div></div>
+  </section>
+
+  <!-- ③ 규정 -->
+  <section class="tab" id="tab-rules">
+    <div class="card" style="background:var(--warn-bg);border-color:#f3d9a8">
+      <b>기본값은 예시입니다.</b> 우리 재단 예산 규정집에 맞게 과목·키워드·기준 금액을 고친 뒤 사용하세요. 바꾼 내용은 자동 저장됩니다.
+    </div>
+    <div class="card">
+      <h2>규정 기준값</h2>
+      <div class="grid" id="paramsGrid"></div>
+      <label class="f" style="margin-top:12px">금지 업종·품목 키워드 (쉼표로 구분) — 포함되면 "위반"
+        <textarea id="p-banned" rows="2"></textarea>
+      </label>
+    </div>
+    <div class="card">
+      <h2>결재라인 <small>쉼표로 구분, 왼쪽부터</small></h2>
+      <input id="p-approvers" style="width:100%">
+    </div>
+    <div class="card">
+      <h2>예산과목 <small>키워드가 영수증 제목에 들어 있으면 그 과목으로 분류 (긴 키워드일수록 우선)</small></h2>
+      <div style="overflow-x:auto">
+        <table class="data" id="rulesTable">
+          <thead><tr>
+            <th style="width:90px">관</th><th style="width:100px">항</th><th style="width:120px">목</th><th style="width:120px">유형</th>
+            <th style="min-width:220px">키워드</th><th style="width:120px">기본 증빙</th><th style="min-width:180px">첨부 서류</th><th style="width:110px">예산액(원)</th><th></th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn" id="btnAddRule">+ 과목 추가</button>
+        <span style="flex:1"></span>
+        <button class="btn" id="btnExport">설정 내보내기(JSON)</button>
+        <button class="btn" id="btnImport">설정 가져오기</button>
+        <input type="file" id="importFile" accept=".json,application/json" hidden>
+        <button class="btn danger" id="btnReset">기본값으로 되돌리기</button>
+      </div>
+      <p class="hint">유형별 검토: <b>회의비</b>=1인당 한도·인원 확인 / <b>업무추진비</b>=명단 기준 금액 / <b>인건성 경비</b>=원천징수 8.8% 계산 / <b>소모품</b>=자산 기준 금액 / <b>자산</b>=검수조서 / <b>여비</b>, <b>일반</b>=공통 검토만</p>
+    </div>
+  </section>
+
+  <!-- ④ 이력 -->
+  <section class="tab" id="tab-history">
+    <div class="card">
+      <h2>예산 집행 현황</h2>
+      <div style="overflow-x:auto"><table class="data" id="budgetTable"></table></div>
+    </div>
+    <div class="card">
+      <h2>저장된 결의서</h2>
+      <div style="overflow-x:auto"><table class="data" id="historyTable"></table></div>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ================= 기본 설정 (예시) ================= */
+const TYPES = { normal: '일반', meeting: '회의비', promo: '업무추진비', fee: '인건성 경비', supply: '소모품', asset: '자산', travel: '여비' };
+const PROOFS = ['카드매출전표', '세금계산서', '계산서', '현금영수증', '간이영수증', '지급명세서', '고지서', '기타'];
+const PAYS = ['법인카드', '계좌이체', '현금', '자동이체', '기타'];
+
+const DEFAULT_RULES = [
+  ['운영비','일반운영비','사무용품비','supply','문구,사무용품,복사용지,a4,토너,잉크,볼펜,파일,바인더,포스트잇,오피스디포,알파문구,다이소','카드매출전표','거래명세서'],
+  ['운영비','일반운영비','소모품비','supply','소모품,생수,휴지,화장지,세제,커피믹스,원두,종이컵,물티슈,건전지','카드매출전표','거래명세서'],
+  ['운영비','일반운영비','공공요금','normal','전기,수도,가스,통신,인터넷,전화,휴대폰,우편,우체국,택배,등기우편','고지서','고지서(청구서)'],
+  ['운영비','일반운영비','임차료','normal','임차,임대료,대관,렌탈,사무실,장소사용료','세금계산서','계약서, 세금계산서'],
+  ['운영비','일반운영비','인쇄·홍보비','normal','인쇄,출력,현수막,배너,제본,리플렛,포스터,명함,홍보,광고,디자인','카드매출전표','견적서, 결과물 사진'],
+  ['운영비','일반운영비','수수료','normal','수수료,이체수수료,송금,인증서,등기,공증','기타','수수료 내역'],
+  ['운영비','일반운영비','시설유지비','normal','수리,수선,유지보수,청소,방역,소독,교체공사','세금계산서','견적서, 작업 전·후 사진'],
+  ['운영비','여비','국내여비','travel','ktx,srt,코레일,기차,고속버스,시외버스,버스,택시,카카오t,주유,톨게이트,하이패스,주차,숙박,호텔,항공,출장','카드매출전표','출장명령서, 출장복명서'],
+  ['운영비','업무추진비','회의비','meeting','회의,간담회,다과,식대,도시락,커피,카페,스타벅스,투썸,이디야,메가커피,빽다방,식당,점심,저녁','카드매출전표','회의록, 참석자 명단'],
+  ['운영비','업무추진비','기관운영업무추진비','promo','경조사,화환,조화,축하,격려,위로,접대,방문','카드매출전표','업무추진비 집행내역서'],
+  ['사업비','사업운영비','강사료','fee','강사,강사료,강연,특강,강의','지급명세서','강의확인서, 신분증 사본, 통장 사본, 이력서'],
+  ['사업비','사업운영비','자문·심사료','fee','자문,심사,평가위원,원고료,원고,컨설팅','지급명세서','자문(심사)확인서, 신분증 사본, 통장 사본'],
+  ['사업비','사업운영비','행사비','normal','행사,기념품,음향,무대,조명,사회자,케이터링,부스','카드매출전표','행사 계획서, 결과 사진'],
+  ['사업비','사업운영비','재료비','supply','재료,교재,도서,책,키트,교구,실습','카드매출전표','거래명세서'],
+  ['자산취득비','자산취득비','비품구입비','asset','노트북,컴퓨터,pc,모니터,프린터,복합기,책상,의자,캐비닛,냉장고,가구,태블릿','세금계산서','견적서, 물품검수조서, 자산 등록'],
+];
+function defaultSettings() {
+  return {
+    params: { mealLimit: 25000, proofLimit: 30000, promoList: 500000, assetLimit: 500000, quoteLimit: 1000000, weekendWarn: true, docPrefix: '지출' },
+    banned: '주류,소주,맥주,와인,양주,호프,주점,노래방,노래연습장,유흥,단란,룸살롱,골프,마사지,안마,상품권,복권,카지노,피부,미용실',
+    approvers: '담당,팀장,사무국장,이사장',
+    rules: DEFAULT_RULES.map((r, i) => ({ id: 'r' + i, gwan: r[0], hang: r[1], mok: r[2], type: r[3], keywords: r[4], proof: r[5], docs: r[6], budget: 0 })),
+  };
+}
+const PARAM_DEFS = [
+  ['mealLimit', '회의비 1인당 한도(원)', 'number'],
+  ['proofLimit', '적격증빙 필요 기준(원 초과)', 'number'],
+  ['promoList', '업무추진비 명단 필요 기준(원 이상)', 'number'],
+  ['assetLimit', '자산취득비 검토 기준(원 이상)', 'number'],
+  ['quoteLimit', '비교견적 필요 기준(원 이상)', 'number'],
+  ['docPrefix', '문서번호 접두어', 'text'],
+  ['weekendWarn', '주말 사용 시 주의 표시', 'checkbox'],
+];
+
+/* ================= 상태 ================= */
+const LS = { settings: 'exp.settings', meta: 'exp.meta', items: 'exp.items', history: 'exp.history' };
+const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } };
+const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+
+let settings = load(LS.settings, null) || defaultSettings();
+let meta = load(LS.meta, { org: '', project: '', dept: '', writer: '', date: today(), payee: '' });
+let items = load(LS.items, []);
+let history = load(LS.history, []);
+let currentDocs = null; // { docNos, groups } 마지막으로 만든 결의서
+let editingHistoryId = null;
+
+function today() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+const uid = () => Math.random().toString(36).slice(2, 10);
+const won = n => (Number(n) || 0).toLocaleString('ko-KR');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ruleById = id => settings.rules.find(r => r.id === id);
+const ruleLabel = r => r ? `${r.gwan} > ${r.hang} > ${r.mok}` : '미분류';
+function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2000); }
+
+/* ================= 금액 한글 표기 ================= */
+function toKoreanAmount(n) {
+  n = Math.floor(Math.abs(Number(n) || 0));
+  if (!n) return '영';
+  const d = ['', '일', '이', '삼', '사', '오', '육', '칠', '팔', '구'], u = ['', '십', '백', '천'], big = ['', '만', '억', '조'];
+  let s = '', i = 0;
+  while (n > 0) {
+    const chunk = n % 10000;
+    if (chunk) {
+      let c = '', k = chunk, j = 0;
+      while (k > 0) { const x = k % 10; if (x) c = d[x] + u[j] + c; k = Math.floor(k / 10); j++; }
+      s = c + big[i] + s;
+    }
+    n = Math.floor(n / 10000); i++;
+  }
+  return s;
+}
+
+/* ================= 파싱 ================= */
+function parseLine(line, baseYear) {
+  let s = line.replace(/\t/g, ' ').trim();
+  let date = '', amount = 0, people = 0, m;
+  const pad = x => String(x).padStart(2, '0');
+  const valid = (mo, da) => mo >= 1 && mo <= 12 && da >= 1 && da <= 31;
+
+  if ((m = s.match(/(20\d{2})\s*[.\-\/년]\s*(\d{1,2})\s*[.\-\/월]\s*(\d{1,2})\s*일?\.?/)) && valid(+m[2], +m[3])) {
+    date = `${m[1]}-${pad(m[2])}-${pad(m[3])}`; s = s.replace(m[0], ' ');
+  } else if ((m = s.match(/(?<![\d,])(\d{1,2})\s*월\s*(\d{1,2})\s*일/)) && valid(+m[1], +m[2])) {
+    date = `${baseYear}-${pad(m[1])}-${pad(m[2])}`; s = s.replace(m[0], ' ');
+  } else if ((m = s.match(/(?<![\d,.\/])(\d{1,2})[\/.](\d{1,2})(?![\d,]|\.\d)/)) && valid(+m[1], +m[2])) {
+    date = `${baseYear}-${pad(m[1])}-${pad(m[2])}`; s = s.replace(m[0], ' ');
+  }
+
+  if ((m = s.match(/(\d{1,3})\s*(명|인)(?![가-힣])/)) || (m = s.match(/(\d{1,3})\s*(명|인)분?/))) {
+    people = +m[1]; s = s.replace(m[0], ' ');
+  }
+
+  // 금액: "원"이 붙은 숫자 → 쉼표 있는 숫자 → 100 이상 마지막 숫자 순으로 우선
+  const cands = [...s.matchAll(/(?<![\w\-])(\d{1,3}(?:,\d{3})+|\d+)\s*(원)?(?![\w])/g)]
+    .map(x => ({ raw: x[0], val: +x[1].replace(/,/g, ''), won: !!x[2], comma: x[1].includes(',') }))
+    .filter(x => x.val >= 100);
+  const pick = cands.filter(c => c.won).pop() || cands.filter(c => c.comma).pop() || cands.pop();
+  if (pick) { amount = pick.val; s = s.replace(pick.raw, ' '); }
+
+  const title = s.replace(/[|,;]+/g, ' ').replace(/\s+/g, ' ').replace(/^[\s\-–:·]+|[\s\-–:·]+$/g, '').trim();
+  return { date, title, amount, people };
+}
+
+/* ================= 분류 ================= */
+function classify(title) {
+  const t = title.toLowerCase().replace(/\s+/g, '');
+  let best = null, bestScore = 0;
+  for (const r of settings.rules) {
+    let score = 0;
+    for (const kw of r.keywords.split(',').map(k => k.trim().toLowerCase().replace(/\s+/g, '')).filter(Boolean)) {
+      if (t.includes(kw)) score += kw.length * kw.length; // 긴 키워드 우선
+    }
+    if (score > bestScore) { bestScore = score; best = r; }
+  }
+  return best;
+}
+function makeItem(p) {
+  const r = classify(p.title);
+  return {
+    id: uid(), date: p.date, title: p.title, vendor: '', amount: p.amount, people: p.people || '',
+    ruleId: r ? r.id : '', proof: r ? r.proof : '카드매출전표',
+    pay: r && r.type === 'fee' ? '계좌이체' : '법인카드',
+  };
+}
+
+/* ================= 규정 검토 ================= */
+function withholding(amount) {
+  // 기타소득: 필요경비 60% → 과세표준 40%, 소득세 20% + 지방소득세 2% = 8.8%. 기타소득금액 5만원 이하(지급액 125,000원 이하) 과세최저한
+  const amt = Number(amount) || 0;
+  if (amt <= 125000) return { income: 0, local: 0, net: amt, exempt: true };
+  const income = Math.floor(amt * 0.4 * 0.2 / 10) * 10;
+  const local = Math.floor(income * 0.1 / 10) * 10;
+  return { income, local, net: amt - income - local, exempt: false };
+}
+function spentByRule(excludeHistoryId) {
+  const m = {};
+  for (const h of history) {
+    if (h.id === excludeHistoryId) continue;
+    for (const it of h.items) m[it.ruleId] = (m[it.ruleId] || 0) + (Number(it.amount) || 0);
+  }
+  return m;
+}
+function review(it) {
+  const P = settings.params, out = [];
+  const r = ruleById(it.ruleId), amt = Number(it.amount) || 0;
+  const add = (level, msg) => out.push({ level, msg });
+  const text = (it.title + ' ' + it.vendor).toLowerCase();
+
+  if (!it.title) add('warn', '영수증 제목이 비어 있음');
+  if (!amt) add('bad', '금액이 없음');
+  if (!it.date) add('warn', '날짜가 없음');
+  if (!r) add('bad', '예산과목 미분류 — 직접 선택하세요');
+
+  const hits = settings.banned.split(',').map(s => s.trim()).filter(Boolean).filter(k => text.includes(k.toLowerCase()));
+  if (hits.length) add('bad', `집행 제한 업종·품목 (${hits.join(', ')})`);
+
+  if (amt > P.proofLimit && it.proof === '간이영수증') add('warn', `${won(P.proofLimit)}원 초과는 적격증빙(카드·세금계산서·현금영수증) 필요`);
+  if (amt >= P.quoteLimit && r && r.type !== 'fee') add('warn', `${won(P.quoteLimit)}원 이상: 2인 이상 비교견적서 첨부`);
+
+  if (it.date && P.weekendWarn) {
+    const dow = new Date(it.date + 'T00:00:00').getDay();
+    if (dow === 0 || dow === 6) add('warn', '주말 사용 — 사용 사유서 필요');
+  }
+
+  if (r) {
+    if (r.type === 'meeting') {
+      const n = Number(it.people) || 0;
+      if (!n) add('warn', '회의비: 참석 인원을 입력하세요');
+      else {
+        const per = Math.round(amt / n);
+        if (per > P.mealLimit) add('bad', `1인당 ${won(per)}원 — 한도 ${won(P.mealLimit)}원 초과`);
+        else add('info', `1인당 ${won(per)}원 (한도 ${won(P.mealLimit)}원)`);
+      }
+    }
+    if ((r.type === 'promo' || r.type === 'meeting') && amt >= P.promoList) add('warn', `${won(P.promoList)}원 이상: 주된 상대방(참석자) 명단 첨부`);
+    if (r.type === 'supply' && amt >= P.assetLimit) add('warn', `${won(P.assetLimit)}원 이상: 자산취득비(비품) 해당 여부 검토`);
+    if (r.type === 'fee') {
+      const w = withholding(amt);
+      add('info', w.exempt ? '기타소득 과세최저한(12.5만원 이하) — 원천징수 없음' : `원천징수 ${won(w.income + w.local)}원 → 실지급 ${won(w.net)}원`);
+      if (it.pay === '법인카드') add('warn', '인건성 경비는 본인 계좌이체로 지급');
+    }
+  }
+  return out;
+}
+function levelOf(msgs) {
+  if (msgs.some(m => m.level === 'bad')) return 'bad';
+  if (msgs.some(m => m.level === 'warn')) return 'warn';
+  return 'ok';
+}
+const LEVEL_TEXT = { ok: '적합', warn: '주의', bad: '위반' };
+
+// 예산 잔액 검토 (과목 단위)
+function budgetCheck() {
+  const spent = spentByRule(editingHistoryId), now = {}, out = {};
+  for (const it of items) now[it.ruleId] = (now[it.ruleId] || 0) + (Number(it.amount) || 0);
+  for (const id in now) {
+    const r = ruleById(id);
+    if (r && r.budget > 0 && (spent[id] || 0) + now[id] > r.budget) out[id] = `예산 잔액 초과 (잔액 ${won(r.budget - (spent[id] || 0))}원)`;
+  }
+  return out;
+}
+
+/* ================= 렌더: 입력 ================= */
+function ruleOptions(sel) {
+  const groups = {};
+  for (const r of settings.rules) (groups[r.gwan + ' > ' + r.hang] ||= []).push(r);
+  let h = `<option value="" ${!sel ? 'selected' : ''}>— 미분류 —</option>`;
+  for (const g in groups) {
+    h += `<optgroup label="${esc(g)}">` + groups[g].map(r => `<option value="${r.id}" ${r.id === sel ? 'selected' : ''}>${esc(r.mok)}</option>`).join('') + '</optgroup>';
+  }
+  return h;
+}
+const opts = (list, sel) => list.map(x => `<option ${x === sel ? 'selected' : ''}>${esc(x)}</option>`).join('');
+
+function renderItems() {
+  const tb = document.querySelector('#itemsTable tbody');
+  const bc = budgetCheck();
+  const counts = { ok: 0, warn: 0, bad: 0 };
+  let total = 0;
+  if (!items.length) {
+    tb.innerHTML = `<tr><td colspan="10" class="empty">영수증 제목을 붙여 넣고 "자동 분류하기"를 누르세요.</td></tr>`;
+  } else {
+    tb.innerHTML = items.map(it => {
+      const msgs = review(it);
+      if (bc[it.ruleId]) msgs.push({ level: 'bad', msg: bc[it.ruleId] });
+      const lv = levelOf(msgs); counts[lv]++; total += Number(it.amount) || 0;
+      return `<tr data-id="${it.id}">
+        <td><input type="date" data-f="date" value="${esc(it.date)}"></td>
+        <td><input data-f="title" value="${esc(it.title)}"></td>
+        <td><input data-f="vendor" value="${esc(it.vendor)}" placeholder="선택"></td>
+        <td class="num"><input data-f="amount" inputmode="numeric" value="${it.amount ? won(it.amount) : ''}"></td>
+        <td><select data-f="ruleId">${ruleOptions(it.ruleId)}</select></td>
+        <td><select data-f="proof">${opts(PROOFS, it.proof)}</select></td>
+        <td><select data-f="pay">${opts(PAYS, it.pay)}</select></td>
+        <td class="num"><input data-f="people" inputmode="numeric" value="${esc(it.people)}"></td>
+        <td><span class="badge ${lv}">${LEVEL_TEXT[lv]}</span>
+          ${msgs.length ? `<ul class="msgs">${msgs.map(m => `<li class="${m.level}">${esc(m.msg)}</li>`).join('')}</ul>` : ''}</td>
+        <td><button class="btn sm danger" data-del="${it.id}" title="삭제">✕</button></td>
+      </tr>`;
+    }).join('');
+  }
+  document.getElementById('summary').innerHTML = items.length ? `
+    <span>총 <b>${items.length}</b>건</span><span>합계 <b>${won(total)}</b>원</span>
+    <span class="badge ok">적합 ${counts.ok}</span><span class="badge warn">주의 ${counts.warn}</span><span class="badge bad">위반 ${counts.bad}</span>
+    ${editingHistoryId ? '<span class="badge info">저장된 이력을 수정 중</span>' : ''}` : '';
+  save(LS.items, items);
+}
+
+document.querySelector('#itemsTable tbody').addEventListener('change', e => {
+  const f = e.target.dataset.f; if (!f) return;
+  const it = items.find(x => x.id === e.target.closest('tr').dataset.id); if (!it) return;
+  let v = e.target.value;
+  if (f === 'amount' || f === 'people') v = Number(String(v).replace(/[^\d]/g, '')) || (f === 'people' ? '' : 0);
+  it[f] = v;
+  if (f === 'title' && !it.ruleId) { const r = classify(v); if (r) { it.ruleId = r.id; it.proof = r.proof; } }
+  if (f === 'ruleId') { const r = ruleById(v); if (r) { it.proof = r.proof; if (r.type === 'fee') it.pay = '계좌이체'; } }
+  renderItems();
+});
+document.querySelector('#itemsTable tbody').addEventListener('click', e => {
+  const id = e.target.dataset.del; if (!id) return;
+  items = items.filter(x => x.id !== id); renderItems();
+});
+
+function parseInput(append) {
+  const txt = document.getElementById('receiptInput').value;
+  const year = (meta.date || today()).slice(0, 4);
+  const parsed = txt.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => makeItem(parseLine(l, year)));
+  if (!parsed.length) return toast('영수증 제목을 한 줄 이상 입력하세요');
+  if (!append) { items = []; editingHistoryId = null; }
+  items.push(...parsed);
+  items.sort((a, b) => (a.date || '9').localeCompare(b.date || '9'));
+  renderItems();
+  const un = parsed.filter(x => !x.ruleId).length;
+  toast(`${parsed.length}건 분류 완료${un ? ` · 미분류 ${un}건` : ''}`);
+}
+document.getElementById('btnParse').onclick = () => parseInput(false);
+document.getElementById('btnAppend').onclick = () => parseInput(true);
+document.getElementById('btnAddRow').onclick = () => { items.push(makeItem({ date: meta.date || today(), title: '', amount: 0 })); renderItems(); };
+document.getElementById('btnClear').onclick = () => { if (items.length && !confirm('목록을 모두 지울까요?')) return; items = []; editingHistoryId = null; renderItems(); };
+
+/* ================= 기본 정보 ================= */
+const META_FIELDS = ['org', 'project', 'dept', 'writer', 'date', 'payee'];
+function renderMeta() { META_FIELDS.forEach(k => document.getElementById('m-' + k).value = meta[k] || ''); }
+META_FIELDS.forEach(k => document.getElementById('m-' + k).addEventListener('input', e => { meta[k] = e.target.value; save(LS.meta, meta); }));
+
+/* ================= 결의서 생성 ================= */
+function nextDocNo(offset) {
+  const y = (meta.date || today()).slice(0, 4);
+  const used = history.filter(h => h.id !== editingHistoryId).flatMap(h => h.docNos || []).filter(n => n.includes(`-${y}-`)).length;
+  return `${settings.params.docPrefix}-${y}-${String(used + offset + 1).padStart(3, '0')}`;
+}
+function makeDocs() {
+  if (!items.length) return toast('먼저 영수증을 입력하세요');
+  const un = items.filter(i => !ruleById(i.ruleId)).length;
+  if (un && !confirm(`미분류 ${un}건이 있습니다. 그대로 만들까요?`)) return;
+  const groupMode = document.getElementById('optGroup').checked;
+  const groups = [];
+  if (groupMode) {
+    const m = new Map();
+    for (const it of items) { if (!m.has(it.ruleId)) m.set(it.ruleId, []); m.get(it.ruleId).push(it); }
+    for (const [rid, list] of m) groups.push({ rule: ruleById(rid), list });
+  } else groups.push({ rule: null, list: items.slice() });
+  const docNos = groups.map((_, i) => editingHistoryId ? (history.find(h => h.id === editingHistoryId).docNos[i] || nextDocNo(i)) : nextDocNo(i));
+  currentDocs = { groups, docNos, groupMode };
+  renderDocs();
+  showTab('doc');
+}
+function renderDocs() {
+  const wrap = document.getElementById('docs');
+  if (!currentDocs) return;
+  const spent = spentByRule(editingHistoryId);
+  const approvers = settings.approvers.split(',').map(s => s.trim()).filter(Boolean);
+  const bc = budgetCheck();
+  const fmtDate = d => d ? d.replace(/-/g, '. ') + '.' : '';
+  const md = s => s ? s.slice(5).replace('-', '/') : '';
+
+  wrap.innerHTML = currentDocs.groups.map((g, gi) => {
+    const r = g.rule, list = g.list;
+    const total = list.reduce((s, x) => s + (Number(x.amount) || 0), 0);
+    const rulesInDoc = [...new Set(list.map(x => x.ruleId))].map(ruleById);
+    const subject = r ? ruleLabel(r) : (rulesInDoc.length === 1 ? ruleLabel(rulesInDoc[0]) : '내역별 예산과목 참조');
+    const mok = r ? r.mok : (rulesInDoc.length === 1 && rulesInDoc[0] ? rulesInDoc[0].mok : '경비');
+    const first = list[0];
+    const summary = `${meta.project ? meta.project + ' ' : ''}${mok} 지출 (${first.title || '내역'}${list.length > 1 ? ` 외 ${list.length - 1}건` : ''})`;
+    const payees = [...new Set(list.map(x => x.vendor).filter(Boolean))];
+    const payee = meta.payee || (payees.length ? payees.slice(0, 2).join(', ') + (payees.length > 2 ? ` 외 ${payees.length - 2}곳` : '') : '내역 참조');
+    const pays = [...new Set(list.map(x => x.pay))].join(', ');
+
+    // 예산 현황
+    let budgetRow = '';
+    const singleRule = r || (rulesInDoc.length === 1 ? rulesInDoc[0] : null);
+    if (singleRule) {
+      const b = Number(singleRule.budget) || 0, sp = spent[singleRule.id] || 0;
+      budgetRow = `<tr><th>예산액</th><td class="r">${b ? won(b) + '원' : '—'}</td><th>기집행액</th><td class="r">${won(sp)}원</td></tr>
+        <tr><th>금회 집행액</th><td class="r">${won(total)}원</td><th>집행 후 잔액</th><td class="r">${b ? won(b - sp - total) + '원' : '—'}</td></tr>`;
+    }
+
+    // 원천징수
+    const fees = list.filter(x => ruleById(x.ruleId)?.type === 'fee');
+    let whHtml = '';
+    if (fees.length) {
+      let ti = 0, tl = 0, tn = 0, ta = 0;
+      const rows = fees.map(x => { const w = withholding(x.amount); ti += w.income; tl += w.local; tn += w.net; ta += Number(x.amount) || 0;
+        return `<tr><td>${esc(x.vendor || x.title)}</td><td class="r">${won(x.amount)}</td><td class="r">${won(w.income)}</td><td class="r">${won(w.local)}</td><td class="r">${won(w.net)}</td></tr>`; }).join('');
+      whHtml = `<div class="sec-title">■ 원천징수 내역 (기타소득 8.8%)</div>
+        <table><tr><th>지급 대상</th><th>지급액</th><th>소득세</th><th>지방소득세</th><th>실지급액</th></tr>${rows}
+        <tr><th>합계</th><td class="r">${won(ta)}</td><td class="r">${won(ti)}</td><td class="r">${won(tl)}</td><td class="r"><b>${won(tn)}</b></td></tr></table>`;
+    }
+
+    // 첨부 서류
+    const docSet = new Set();
+    rulesInDoc.forEach(rr => rr && rr.docs.split(',').map(s => s.trim()).filter(Boolean).forEach(d => docSet.add(d)));
+    [...new Set(list.map(x => x.proof))].forEach(p => docSet.add(p));
+    const reviews = list.map(x => ({ x, msgs: review(x).concat(bc[x.ruleId] ? [{ level: 'bad', msg: bc[x.ruleId] }] : []) }));
+    reviews.forEach(({ msgs }) => msgs.forEach(m => {
+      if (/명단/.test(m.msg)) docSet.add('주된 상대방(참석자) 명단');
+      if (/비교견적/.test(m.msg)) docSet.add('비교견적서(2인 이상)');
+      if (/사유서/.test(m.msg)) docSet.add('주말 사용 사유서');
+    }));
+    const issues = reviews.flatMap(({ x, msgs }) => msgs.filter(m => m.level !== 'info' && m.level !== 'ok').map(m => `${md(x.date)} ${x.title}: ${m.msg}`));
+
+    const rowsHtml = list.map((x, i) => `<tr>
+        <td class="c">${i + 1}</td><td class="c">${esc(md(x.date))}</td>
+        <td>${esc(x.title)}${!currentDocs.groupMode && !r ? `<br><small>${esc(ruleLabel(ruleById(x.ruleId)))}</small>` : ''}</td>
+        <td>${esc(x.vendor)}</td><td class="c">${esc(x.proof)}</td><td class="c">${esc(x.pay)}</td><td class="r">${won(x.amount)}</td></tr>`).join('');
+
+    return `<div class="doc">
+      <div class="top">
+        <div><h1>지출결의서</h1><div class="org">${esc(meta.org)}</div></div>
+        <table class="approve"><tr><th rowspan="2">결재</th>${approvers.map(a => `<td>${esc(a)}</td>`).join('')}</tr>
+          <tr>${approvers.map(() => '<td class="sign"></td>').join('')}</tr></table>
+      </div>
+      <table>
+        <colgroup><col style="width:17%"><col style="width:33%"><col style="width:17%"><col style="width:33%"></colgroup>
+        <tr><th>문서번호</th><td>${esc(currentDocs.docNos[gi])}</td><th>작성일자</th><td>${fmtDate(meta.date)}</td></tr>
+        <tr><th>부 서</th><td>${esc(meta.dept)}</td><th>작 성 자</th><td>${esc(meta.writer)}</td></tr>
+        <tr><th>사 업 명</th><td colspan="3">${esc(meta.project)}</td></tr>
+        <tr><th>예산과목</th><td colspan="3">${esc(subject)}</td></tr>
+        <tr><th>지출금액</th><td colspan="3"><span class="amt-big">일금 ${toKoreanAmount(total)}원정</span> &nbsp;(₩${won(total)})</td></tr>
+        ${budgetRow}
+        <tr><th>지 급 처</th><td>${esc(payee)}</td><th>지급방법</th><td>${esc(pays)}</td></tr>
+        <tr><th>적 요</th><td colspan="3">${esc(summary)}</td></tr>
+      </table>
+
+      <div class="sec-title">■ 지출 내역</div>
+      <table>
+        <tr><th style="width:6%">No</th><th style="width:10%">일자</th><th>내용</th><th style="width:16%">거래처</th><th style="width:14%">증빙</th><th style="width:11%">결제</th><th style="width:14%">금액(원)</th></tr>
+        ${rowsHtml}
+        <tr><th colspan="6">합 계</th><td class="r"><b>${won(total)}</b></td></tr>
+      </table>
+      ${whHtml}
+
+      <div class="sec-title">■ 첨부 서류</div>
+      <table><tr><td><ul>${[...docSet].map(d => `<li>□ ${esc(d)}</li>`).join('')}</ul></td></tr></table>
+
+      <div class="sec-title">■ 규정 검토 의견</div>
+      <table><tr><td>${issues.length ? `<ul>${issues.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : '예산 집행 규정에 따라 적정하게 집행함.'}</td></tr></table>
+
+      <div class="closing">위와 같이 지출하고자 합니다.<br>${fmtDate(meta.date)}
+        <div class="who">작성자 : ${esc(meta.dept)} ${esc(meta.writer)} &nbsp;&nbsp;(인)</div></div>
+    </div>`;
+  }).join('');
+
+  const total = items.reduce((s, x) => s + (Number(x.amount) || 0), 0);
+  document.getElementById('docInfo').textContent = `결의서 ${currentDocs.groups.length}장 · 영수증 ${items.length}건 · 합계 ${won(total)}원${editingHistoryId ? ' · 저장된 이력 수정 중' : ''}`;
+}
+document.getElementById('btnMakeDoc').onclick = makeDocs;
+document.getElementById('btnPrint').onclick = () => { if (!currentDocs) return toast('먼저 결의서를 만드세요'); window.print(); };
+document.getElementById('btnSaveHistory').onclick = () => {
+  if (!currentDocs) return toast('먼저 결의서를 만드세요');
+  const entry = {
+    id: editingHistoryId || uid(), savedAt: new Date().toISOString(), meta: { ...meta },
+    docNos: currentDocs.docNos, groupMode: currentDocs.groupMode,
+    items: JSON.parse(JSON.stringify(items)),
+    total: items.reduce((s, x) => s + (Number(x.amount) || 0), 0),
+  };
+  const idx = history.findIndex(h => h.id === entry.id);
+  if (idx >= 0) history[idx] = entry; else history.unshift(entry);
+  save(LS.history, history);
+  editingHistoryId = entry.id;
+  renderHistory(); renderDocs();
+  toast(idx >= 0 ? '이력을 수정했습니다' : '이력에 저장했습니다 · 예산 집행액에 반영');
+};
+
+/* ================= 렌더: 규정 ================= */
+function renderRules() {
+  const P = settings.params;
+  document.getElementById('paramsGrid').innerHTML = PARAM_DEFS.map(([k, label, t]) => t === 'checkbox'
+    ? `<label class="f">${label}<span><input type="checkbox" data-p="${k}" ${P[k] ? 'checked' : ''}> 사용</span></label>`
+    : `<label class="f">${label}<input data-p="${k}" type="${t === 'number' ? 'text' : 'text'}" ${t === 'number' ? 'inputmode="numeric"' : ''} value="${t === 'number' ? won(P[k]) : esc(P[k])}"></label>`).join('');
+  document.getElementById('p-banned').value = settings.banned;
+  document.getElementById('p-approvers').value = settings.approvers;
+  document.querySelector('#rulesTable tbody').innerHTML = settings.rules.map(r => `<tr data-id="${r.id}">
+    <td><input data-r="gwan" value="${esc(r.gwan)}"></td><td><input data-r="hang" value="${esc(r.hang)}"></td><td><input data-r="mok" value="${esc(r.mok)}"></td>
+    <td><select data-r="type">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}" ${k === r.type ? 'selected' : ''}>${v}</option>`).join('')}</select></td>
+    <td><textarea data-r="keywords" rows="2">${esc(r.keywords)}</textarea></td>
+    <td><select data-r="proof">${opts(PROOFS, r.proof)}</select></td>
+    <td><textarea data-r="docs" rows="2">${esc(r.docs)}</textarea></td>
+    <td class="num"><input data-r="budget" inputmode="numeric" value="${r.budget ? won(r.budget) : ''}" placeholder="미관리"></td>
+    <td><button class="btn sm danger" data-delrule="${r.id}">✕</button></td></tr>`).join('');
+}
+function saveSettings() { save(LS.settings, settings); renderItems(); }
+document.getElementById('paramsGrid').addEventListener('change', e => {
+  const k = e.target.dataset.p; if (!k) return;
+  const def = PARAM_DEFS.find(d => d[0] === k);
+  settings.params[k] = def[2] === 'checkbox' ? e.target.checked : def[2] === 'number' ? (Number(e.target.value.replace(/[^\d]/g, '')) || 0) : e.target.value.trim();
+  if (def[2] === 'number') e.target.value = won(settings.params[k]);
+  saveSettings();
+});
+document.getElementById('p-banned').addEventListener('change', e => { settings.banned = e.target.value; saveSettings(); });
+document.getElementById('p-approvers').addEventListener('change', e => { settings.approvers = e.target.value; saveSettings(); });
+document.querySelector('#rulesTable tbody').addEventListener('change', e => {
+  const f = e.target.dataset.r; if (!f) return;
+  const r = ruleById(e.target.closest('tr').dataset.id);
+  r[f] = f === 'budget' ? (Number(e.target.value.replace(/[^\d]/g, '')) || 0) : e.target.value;
+  if (f === 'budget') e.target.value = r.budget ? won(r.budget) : '';
+  saveSettings();
+});
+document.querySelector('#rulesTable tbody').addEventListener('click', e => {
+  const id = e.target.dataset.delrule; if (!id) return;
+  const r = ruleById(id);
+  if (!confirm(`"${r.mok}" 과목을 삭제할까요? 이 과목으로 분류된 영수증은 미분류가 됩니다.`)) return;
+  settings.rules = settings.rules.filter(x => x.id !== id);
+  items.forEach(i => { if (i.ruleId === id) i.ruleId = ''; });
+  saveSettings(); renderRules();
+});
+document.getElementById('btnAddRule').onclick = () => {
+  settings.rules.push({ id: 'r' + uid(), gwan: '운영비', hang: '일반운영비', mok: '새 과목', type: 'normal', keywords: '', proof: '카드매출전표', docs: '', budget: 0 });
+  saveSettings(); renderRules();
+};
+document.getElementById('btnReset').onclick = () => {
+  if (!confirm('예산 규정을 기본 예시값으로 되돌릴까요? 수정한 과목·기준값이 사라집니다.')) return;
+  settings = defaultSettings(); items.forEach(i => { if (!ruleById(i.ruleId)) i.ruleId = ''; });
+  saveSettings(); renderRules(); toast('기본값으로 되돌렸습니다');
+};
+document.getElementById('btnExport').onclick = () => {
+  const blob = new Blob([JSON.stringify({ type: 'expense-settings', version: 1, settings, meta }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `예산규정설정_${today()}.json`; a.click(); URL.revokeObjectURL(a.href);
+};
+document.getElementById('btnImport').onclick = () => document.getElementById('importFile').click();
+document.getElementById('importFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    const s = data.settings || data;
+    if (!Array.isArray(s.rules) || !s.params) throw new Error();
+    settings = { ...defaultSettings(), ...s, params: { ...defaultSettings().params, ...s.params } };
+    if (data.meta) { meta = { ...meta, ...data.meta }; save(LS.meta, meta); renderMeta(); }
+    saveSettings(); renderRules(); toast('설정을 가져왔습니다');
+  } catch { toast('설정 파일 형식이 올바르지 않습니다'); }
+  e.target.value = '';
+};
+
+/* ================= 렌더: 이력 ================= */
+function renderHistory() {
+  const spent = spentByRule(null);
+  const rowsB = settings.rules.filter(r => r.budget || spent[r.id]).map(r => {
+    const b = r.budget || 0, s = spent[r.id] || 0, rate = b ? Math.round(s / b * 100) : null;
+    return `<tr><td>${esc(ruleLabel(r))}</td><td class="r">${b ? won(b) : '—'}</td><td class="r">${won(s)}</td><td class="r">${b ? won(b - s) : '—'}</td>
+      <td>${rate === null ? '' : `<span class="badge ${rate > 100 ? 'bad' : rate >= 90 ? 'warn' : 'ok'}">${rate}%</span>`}</td></tr>`;
+  }).join('');
+  document.getElementById('budgetTable').innerHTML = `<thead><tr><th>예산과목</th><th>예산액</th><th>집행액</th><th>잔액</th><th>집행률</th></tr></thead>
+    <tbody>${rowsB || '<tr><td colspan="5" class="empty">③ 예산 규정에서 과목별 예산액을 넣거나, 결의서를 이력에 저장하면 표시됩니다.</td></tr>'}</tbody>`;
+  document.getElementById('historyTable').innerHTML = `<thead><tr><th>저장일</th><th>문서번호</th><th>사업명</th><th>건수</th><th>금액</th><th></th></tr></thead>
+    <tbody>${history.length ? history.map(h => `<tr>
+      <td>${h.savedAt.slice(0, 10)}</td><td>${esc(h.docNos.join(', '))}</td><td>${esc(h.meta.project)}</td><td>${h.items.length}</td><td class="r">${won(h.total)}원</td>
+      <td class="row"><button class="btn sm" data-open="${h.id}">불러오기</button><button class="btn sm danger" data-delh="${h.id}">삭제</button></td></tr>`).join('')
+      : '<tr><td colspan="6" class="empty">저장된 결의서가 없습니다.</td></tr>'}</tbody>`;
+}
+document.getElementById('historyTable').addEventListener('click', e => {
+  const open = e.target.dataset.open, del = e.target.dataset.delh;
+  if (open) {
+    const h = history.find(x => x.id === open);
+    if (items.length && !editingHistoryId && !confirm('현재 입력 중인 목록을 이 이력으로 바꿀까요?')) return;
+    items = JSON.parse(JSON.stringify(h.items)); meta = { ...meta, ...h.meta }; editingHistoryId = h.id;
+    document.getElementById('optGroup').checked = h.groupMode !== false;
+    save(LS.meta, meta); renderMeta(); renderItems(); showTab('write'); toast('이력을 불러왔습니다');
+  }
+  if (del) {
+    if (!confirm('이 이력을 삭제할까요? 예산 집행액에서도 빠집니다.')) return;
+    history = history.filter(x => x.id !== del); save(LS.history, history);
+    if (editingHistoryId === del) editingHistoryId = null;
+    renderHistory(); renderItems();
+  }
+});
+
+/* ================= 탭 ================= */
+function showTab(name) {
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  document.querySelectorAll('section.tab').forEach(s => s.classList.toggle('active', s.id === 'tab-' + name));
+  if (name === 'history') renderHistory();
+  if (name === 'doc' && currentDocs) renderDocs();
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+document.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => showTab(b.dataset.goto));
+
+/* ================= 시작 ================= */
+if (!meta.date) meta.date = today();
+renderMeta(); renderItems(); renderRules(); renderHistory();
+</script>
+</body>
+</html>

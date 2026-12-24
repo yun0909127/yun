@@ -8,7 +8,7 @@ Google API 키는 Vercel 환경변수에만 있고, 사이트를 여는 사람�
 | 이름 | 필수 | 설명 |
 | --- | --- | --- |
 | `GOOGLE_API_KEY` | 예 | Google AI Studio(https://aistudio.google.com/apikey)에서 만든 API 키. `GEMINI_API_KEY` 이름도 돼요 |
-| `GEMINI_MODEL` | 아니요 | 쓸 모델 이름. 비우면 `gemini-flash-latest` |
+| `GEMINI_MODEL` | 아니요 | 쓸 모델 이름. 비우면 `gemini-3.8-flash`. 그 이름을 찾지 못하면 `gemini-flash-latest`로 다시 시도해요 |
 | `ACCESS_CODE` | 아니요 | 팀 비밀번호. 넣으면 사이트 설정 탭에 같은 비밀번호를 적은 사람만 Gemini를 써요. 공개 주소라면 넣는 것을 권해요 |
 
 ## 넣는 방법

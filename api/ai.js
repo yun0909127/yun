@@ -1,14 +1,17 @@
 // Vercel 서버 함수: 영수증·계획안을 Google Gemini로 읽어요.
 // Google API 키는 Vercel 환경변수에만 두고, 브라우저에는 절대 보내지 않아요.
 //   GOOGLE_API_KEY  (필수) Google AI Studio에서 만든 API 키  ※ GEMINI_API_KEY 이름도 돼요
-//   GEMINI_MODEL    (선택) 쓸 모델 이름. 비우면 gemini-flash-latest
+//   GEMINI_MODEL    (선택) 쓸 모델 이름. 비우면 gemini-3.8-flash
+//                   그 모델을 찾을 수 없으면(이름이 틀렸거나 종료) gemini-flash-latest로 한 번 더 시도해요
 //   ACCESS_CODE     (선택) 팀 비밀번호. 넣으면 사이트 설정에 같은 비밀번호를 적은 사람만 쓸 수 있어요
 const MAX_IMAGES = 5;
 const MAX_PROMPT = 200000;
+const DEFAULT_MODEL = 'gemini-3.8-flash';
+const FALLBACK_MODEL = 'gemini-flash-latest';
 
 module.exports = async (req, res) => {
   const key = process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY || '';
-  const model = (process.env.GEMINI_MODEL || 'gemini-flash-latest').trim();
+  const model = (process.env.GEMINI_MODEL || DEFAULT_MODEL).trim();
   const code = process.env.ACCESS_CODE || '';
   res.setHeader('Cache-Control', 'no-store');
 
@@ -28,14 +31,19 @@ module.exports = async (req, res) => {
   }
 
   const parts = [...images.map(i => ({ inline_data: { mime_type: i.mime, data: i.data } })), { text: prompt }];
-  let r, j;
-  try {
-    r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+  const call = async m => {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0 } }),
     });
-    j = await r.json().catch(() => ({}));
+    return [r, await r.json().catch(() => ({}))];
+  };
+  let r, j, used = model;
+  try {
+    [r, j] = await call(model);
+    // 모델 이름을 찾지 못하면(404) 최신 Flash 별칭으로 한 번 더 시도해요
+    if (r.status === 404 && model !== FALLBACK_MODEL) { used = FALLBACK_MODEL; [r, j] = await call(FALLBACK_MODEL); }
   } catch (e) {
     return res.status(502).json({ error: 'upstream', message: 'Gemini에 연결하지 못했어요' });
   }
@@ -51,5 +59,5 @@ module.exports = async (req, res) => {
     try { data = m && JSON.parse(m[0]); } catch (e2) { data = null; }
   }
   if (!data || typeof data !== 'object') return res.status(502).json({ error: 'invalid_json', message: 'Gemini 응답을 읽을 수 없어요' });
-  return res.status(200).json({ data });
+  return res.status(200).json({ data, model: used });
 };

@@ -1,12 +1,12 @@
 // Vercel 서버 함수: 영수증·계획안을 Google Gemini로 읽어요.
 // Google API 키는 Vercel 환경변수에만 두고, 브라우저에는 절대 보내지 않아요.
 //   GOOGLE_API_KEY  (필수) Google AI Studio에서 만든 API 키  ※ GEMINI_API_KEY 이름도 돼요
-//   GEMINI_MODEL    (선택) 쓸 모델 이름. 비우면 gemini-3.6-flash
+//   GEMINI_MODEL    (선택) 쓸 모델 이름. 비우면 gemini-3.8-flash
 //                   그 모델을 찾을 수 없으면(이름이 틀렸거나 종료) gemini-flash-latest로 한 번 더 시도해요
 //   ACCESS_CODE     (선택) 팀 비밀번호. 넣으면 사이트 설정에 같은 비밀번호를 적은 사람만 쓸 수 있어요
 const MAX_IMAGES = 5;
 const MAX_PROMPT = 200000;
-const DEFAULT_MODEL = 'gemini-3.6-flash';
+const DEFAULT_MODEL = 'gemini-3.8-flash';
 const FALLBACK_MODEL = 'gemini-flash-latest';
 
 module.exports = async (req, res) => {

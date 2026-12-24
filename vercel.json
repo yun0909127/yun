@@ -1,5 +1,8 @@
 {
   "rewrites": [
     { "source": "/", "destination": "/expense/auto.html" }
-  ]
+  ],
+  "functions": {
+    "api/ai.js": { "maxDuration": 60 }
+  }
 }
